@@ -125,7 +125,14 @@ class Command(BaseCommand):
             contract_date = date.fromisoformat(s["date"])
             first_due = services.add_months(contract_date, 1)
             rows = None
-            for part in parts:  # графики квартир договора складываются помесячно
+            if len(parts) > 1 and not any(p.get("plan") for p in parts):  # общий договор: общий остаток поровну
+                rows = schedule({"buyer": s["buyer"], "months": s["months"],
+                                 "price": sum(Decimal(str(p["price"])) for p in parts),
+                                 "down": sum(Decimal(str(p["down"])) for p in parts)}, first_due)
+                parts_for_rows = []
+            else:
+                parts_for_rows = parts
+            for part in parts_for_rows:  # графики квартир договора складываются помесячно
                 part_rows = schedule(part, first_due)
                 rows = part_rows if rows is None else [
                     {"due_date": a["due_date"], "amount": a["amount"] + b["amount"]} for a, b in zip(rows, part_rows)
