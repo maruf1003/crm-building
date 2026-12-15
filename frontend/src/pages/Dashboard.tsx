@@ -6,7 +6,7 @@ import { api, clean } from '../api/client'
 import type { Block, Dashboard as D, Project, User } from '../api/types'
 import { useI18n } from '../i18n'
 import { useAll, useFilters } from '../lib/hooks'
-import { date, money, moneyShort } from '../lib/format'
+import { date, money, moneyShort, today } from '../lib/format'
 import { Empty, Field, Spinner } from '../components/ui'
 
 const NAVY = '#1B2A41'
@@ -25,6 +25,16 @@ export default function Dashboard() {
     queryKey: ['dashboard', filters],
     queryFn: async () => (await api.get<D>('/dashboard/', { params: clean(filters) })).data,
   })
+
+  // Ссылка из карточки в список с теми же фильтрами (объект/блок/продавец)
+  const to = (path: string, params: Record<string, string | undefined>) => {
+    const q = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) if (v) q.set(k, v)
+    const s = q.toString()
+    return s ? `${path}?${s}` : path
+  }
+  const scope = { project: filters.project, block: filters.block, seller: filters.seller }
+  const in30 = (() => { const d = new Date(); d.setDate(d.getDate() + 30); return d.toLocaleDateString('sv-SE') })()
 
   return (
     <div className="stack">
@@ -66,58 +76,58 @@ export default function Dashboard() {
       ) : (
         <>
           <div className="grid grid-4">
-            <div className="card kpi dark">
+            <Link className="card kpi dark link" to={to('/sales', { ...scope })}>
               <CircleDollarSign className="icon" size={36} />
               <div className="label">{t.kpiPortfolio}</div>
               <div className="value">{money(data.portfolio.total)}</div>
               <div className="sub">{t.paid}: {money(data.portfolio.paid)}</div>
-            </div>
-            <div className="card kpi">
+            </Link>
+            <Link className="card kpi link" to={to('/clients', { has_debt: 'true', project: filters.project, seller: filters.seller, ordering: '-debt_total' })}>
               <Wallet className="icon" size={36} />
               <div className="label">{t.kpiDebt}</div>
               <div className="value">{money(data.portfolio.debt)}</div>
               <div className="sub">{t.contractsN(data.portfolio.contracts)}</div>
-            </div>
-            <div className="card kpi alert">
+            </Link>
+            <Link className="card kpi alert link" to={to('/sales', { ...scope, has_overdue: 'true', ordering: '-overdue_total' })}>
               <AlertTriangle className="icon" size={36} />
               <div className="label">{t.kpiOverdue}</div>
               <div className="value">{money(data.portfolio.overdue)}</div>
               <div className="sub">{data.portfolio.overdue_clients} {t.kpiOverdueClients}</div>
-            </div>
-            <div className="card kpi">
+            </Link>
+            <Link className="card kpi link" to={to('/schedule', { ...scope, status: 'unpaid', date_from: today(), date_to: in30 })}>
               <CalendarClock className="icon" size={36} />
               <div className="label">{t.kpiUpcoming}</div>
               <div className="value">{money(data.upcoming_30d.amount)}</div>
               <div className="sub">{data.upcoming_30d.count} × {t.payment.toLowerCase()}</div>
-            </div>
-            <div className="card kpi">
+            </Link>
+            <Link className="card kpi link" to={to('/sales', { ...scope, date_from: data.period.date_from, date_to: data.period.date_to })}>
               <FileSignature className="icon" size={36} />
               <div className="label">{t.kpiSalesPeriod}</div>
               <div className="value">{data.period.count}</div>
               <div className="sub">{money(data.period.amount)} · {date(data.period.date_from)} – {date(data.period.date_to)}</div>
-            </div>
-            <div className="card kpi">
+            </Link>
+            <Link className="card kpi link" to={to('/payments', { ...scope, date_from: data.period.date_from, date_to: data.period.date_to })}>
               <Wallet className="icon" size={36} />
               <div className="label">{t.kpiReceived}</div>
               <div className="value">{money(data.period.received)}</div>
               <div className="sub">{t.pt_installment}: {data.period.installment} · {t.pt_full}: {data.period.full}</div>
-            </div>
-            <div className="card kpi">
+            </Link>
+            <Link className="card kpi link" to={to('/apartments', { project: filters.project, block: filters.block, status: 'sold' })}>
               <Building className="icon" size={36} />
               <div className="label">{t.kpiSold}</div>
               <div className="value">
                 {data.apartments.sold} <span className="muted small">/ {data.apartments.total}</span>
               </div>
               <div className="sub">{data.apartments.total ? Math.round((data.apartments.sold / data.apartments.total) * 100) : 0}%</div>
-            </div>
-            <div className="card kpi">
+            </Link>
+            <Link className="card kpi link" to={to('/apartments', { project: filters.project, block: filters.block, status: 'free,reserved' })}>
               <Building className="icon" size={36} />
               <div className="label">{t.kpiFree} / {t.kpiReserved}</div>
               <div className="value">
                 {data.apartments.free} <span className="accent">/ {data.apartments.reserved}</span>
               </div>
               <div className="sub">{t.freeValue}: {moneyShort(data.apartments.free_value)}</div>
-            </div>
+            </Link>
           </div>
 
           <div className="card">
