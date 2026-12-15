@@ -34,6 +34,12 @@ export default function SaleNew() {
     }
   }, [preApt.data])
   const apartment = freeApts.data?.find((a) => String(a.id) === aptId) ?? (preApt.data && String(preApt.data.id) === aptId ? preApt.data : undefined)
+  // ещё квартиры в этот же договор (один клиент покупает несколько)
+  const [extraIds, setExtraIds] = useState<string[]>([])
+  const extras = (freeApts.data ?? []).filter((a) => extraIds.includes(String(a.id)) && String(a.id) !== aptId)
+  const allApts = apartment ? [apartment, ...extras] : []
+  const totalArea = Math.round(allApts.reduce((sum, a) => sum + Number(a.area), 0) * 100) / 100
+  const [ppm, setPpm] = useState<string | number>('')
 
   // --- клиент
   const [clientMode, setClientMode] = useState<'existing' | 'new'>(sp.get('client') ? 'existing' : 'new')
@@ -65,9 +71,18 @@ export default function SaleNew() {
   useEffect(() => {
     if (nextNum.data) setTerms((v) => (v.contract_number ? v : { ...v, contract_number: nextNum.data! }))
   }, [nextNum.data])
+  // цена за м² подставляется из квартиры, но вводится вручную; цена = общая площадь × цена за м²
   useEffect(() => {
-    if (apartment) setTerms((v) => ({ ...v, price: apartment.price }))
+    if (apartment) setPpm((v) => (v === '' ? apartment.price_per_m2 : v))
   }, [apartment])
+  useEffect(() => {
+    if (!apartment) return
+    const p = Number(ppm)
+    const price = p > 0 ? Math.round(totalArea * p * 100) / 100 : allApts.reduce((sum, a) => sum + Number(a.price), 0)
+    setTerms((v) => ({ ...v, price }))
+    setCustomRows(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apartment?.id, ppm, totalArea])
   const total = Number(terms.price || 0) - Number(terms.discount || 0)
   const remainder = Math.max(0, total - Number(terms.down_payment || 0))
   const autoRows = useMemo(() => buildSchedule(remainder, Number(terms.months), terms.first_due_date), [remainder, terms.months, terms.first_due_date])
@@ -82,6 +97,8 @@ export default function SaleNew() {
       const body: Record<string, unknown> = {
         ...terms,
         apartment: Number(aptId),
+        extra_apartments: extras.map((a) => a.id),
+        price_per_m2: Number(ppm) > 0 ? ppm : null,
         price: terms.price || undefined,
         discount: terms.discount || 0,
         down_payment: terms.down_payment || 0,
@@ -132,13 +149,13 @@ export default function SaleNew() {
         <div className="card-head"><h2>1. {t.apartment}</h2></div>
         <div className="form-grid">
           <Field label={t.project}>
-            <select value={projectId} onChange={(e) => { setProjectId(e.target.value); setBlockId(''); setAptId('') }}>
+            <select value={projectId} onChange={(e) => { setProjectId(e.target.value); setBlockId(''); setAptId(''); setExtraIds([]) }}>
               <option value="">—</option>
               {projects.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </Field>
           <Field label={t.block}>
-            <select value={blockId} onChange={(e) => { setBlockId(e.target.value); setAptId('') }} disabled={!projectId}>
+            <select value={blockId} onChange={(e) => { setBlockId(e.target.value); setAptId(''); setExtraIds([]) }} disabled={!projectId}>
               <option value="">—</option>
               {blocks.data?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
@@ -155,9 +172,32 @@ export default function SaleNew() {
           </Field>
         </div>
         {apartment && (
-          <p className="muted" style={{ marginBottom: 0 }}>
-            {apartment.project_name} · {t.block} {apartment.block_name} · №{apartment.number} · {t.roomsN(apartment.rooms)} · {apartment.area} m² · <b>{money(apartment.price)}</b>
+          <p className="muted">
+            {apartment.project_name} · {t.block} {apartment.block_name} · №{apartment.number} · {t.roomsN(apartment.rooms)} · {apartment.area} m²
           </p>
+        )}
+        {apartment && (freeApts.data?.length ?? 0) > 1 && (
+          <div>
+            <div className="strong">{t.addApartments}</div>
+            <div className="small muted" style={{ marginBottom: 8 }}>{t.addApartmentsHint}</div>
+            <div className="chips">
+              {freeApts.data!.filter((a) => String(a.id) !== aptId).map((a) => {
+                const on = extraIds.includes(String(a.id))
+                return (
+                  <button key={a.id} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on}
+                    title={`${t.entrance} ${a.entrance} · ${t.floor} ${a.floor} · ${t.roomsN(a.rooms)} · ${a.area} m²`}
+                    onClick={() => setExtraIds((v) => (on ? v.filter((x) => x !== String(a.id)) : [...v, String(a.id)]))}>
+                    №{a.number} <span className="small">{a.area} m²</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+        {apartment && (
+          <div className="row" style={{ gap: 18, marginTop: 12, flexWrap: 'wrap' }}>
+            <span>{t.totalArea}: <b>{totalArea} m²</b>{extras.length > 0 && <span className="muted"> · {t.apartmentsN(allApts.length)}</span>}</span>
+          </div>
         )}
       </div>
 
@@ -189,6 +229,7 @@ export default function SaleNew() {
         <div className="form-grid">
           <Field label={t.contractNumber}><input value={terms.contract_number} onChange={(e) => setT({ contract_number: e.target.value })} /></Field>
           <Field label={t.contractDate}><input type="date" value={terms.contract_date} onChange={(e) => setT({ contract_date: e.target.value, first_due_date: addMonths(e.target.value, 1) })} /></Field>
+          <Field label={t.pricePerM2} hint={totalArea ? `× ${totalArea} m²` : undefined}><input type="number" step="0.01" min={0} value={ppm} onChange={(e) => setPpm(e.target.value)} /></Field>
           <Field label={t.price}><input type="number" step="0.01" value={terms.price} onChange={(e) => setT({ price: e.target.value })} /></Field>
           <Field label={t.discount}><input type="number" step="0.01" min={0} value={terms.discount} onChange={(e) => setT({ discount: e.target.value })} /></Field>
           <Field label={t.paymentType}>

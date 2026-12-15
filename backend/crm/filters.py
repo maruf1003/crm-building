@@ -59,7 +59,7 @@ class ClientFilter(df.FilterSet):
 
 class SaleFilter(df.FilterSet):
     project = df.NumberFilter(field_name="apartment__block__project")
-    block = df.NumberFilter(field_name="apartment__block")
+    block = df.NumberFilter(method="filter_block")
     entrance = df.NumberFilter(field_name="apartment__entrance")
     floor = df.NumberFilter(field_name="apartment__floor")
     rooms = df.BaseInFilter(field_name="apartment__rooms")
@@ -80,6 +80,9 @@ class SaleFilter(df.FilterSet):
 
     def filter_debt(self, qs, name, value):
         return qs.filter(debt_total__gt=0) if value else qs.filter(debt_total__lte=0)
+
+    def filter_block(self, qs, name, value):
+        return qs.filter(Q(apartment__block=value) | Q(extra_apartments__block=value)).distinct()
 
     def filter_overdue_days(self, qs, name, value):
         limit = timezone.localdate() - timezone.timedelta(days=int(value))

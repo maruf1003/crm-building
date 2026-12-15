@@ -112,7 +112,8 @@ class ApartmentViewSet(AuditMixin, viewsets.ModelViewSet):
             Apartment.release_expired_reservations()
         active = Sale.objects.exclude(status=Sale.Status.CANCELLED).select_related("client")
         qs = Apartment.objects.select_related("block__project").prefetch_related(
-            Prefetch("sales", queryset=active, to_attr="active_sales")
+            Prefetch("sales", queryset=active, to_attr="active_sales"),
+            Prefetch("extra_sales", queryset=active, to_attr="active_extra_sales"),
         )
         return qs
 
@@ -221,7 +222,8 @@ class SaleViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
                        "oldest_overdue", "next_due_date"]
 
     def get_queryset(self):
-        qs = Sale.objects.select_related("apartment__block__project", "client", "seller")
+        qs = Sale.objects.select_related("apartment__block__project", "client", "seller").prefetch_related(
+            "extra_apartments__block__project", "installments")
         if self.action == "retrieve":
             qs = qs.prefetch_related(
                 "installments",
@@ -319,7 +321,8 @@ class InstallmentViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ["due_date"]
 
     def get_queryset(self):
-        return Installment.objects.select_related("sale__client", "sale__apartment__block__project").exclude(sale__status=Sale.Status.CANCELLED)
+        return Installment.objects.select_related("sale__client", "sale__apartment__block__project").prefetch_related(
+            "sale__extra_apartments__block__project").exclude(sale__status=Sale.Status.CANCELLED)
 
 
 @extend_schema_view(
@@ -336,7 +339,8 @@ class PaymentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
     ordering_fields = ["paid_at", "amount", "created_at"]
 
     def get_queryset(self):
-        return Payment.objects.select_related("sale__client", "sale__apartment__block__project", "created_by")
+        return Payment.objects.select_related("sale__client", "sale__apartment__block__project", "created_by").prefetch_related(
+            "sale__extra_apartments__block__project")
 
     @extend_schema(tags=["payments"], request=ReasonSerializer, responses=PaymentSerializer,
                    summary="Отменить платёж (с причиной)")

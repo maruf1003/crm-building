@@ -1,6 +1,15 @@
 const usd0 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 const usd2 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+/** Квартиры договора: «4-11» или «4-11, 12» (несколько квартир одного блока). */
+export function aptsShort(s: { apartment: { block_name: string; number: number }; extra_apartments?: { block_name: string; number: number }[] }) {
+  const all = [s.apartment, ...(s.extra_apartments ?? [])]
+  const sameBlock = all.every((a) => a.block_name === all[0].block_name)
+  return sameBlock
+    ? `${all[0].block_name}-${all.map((a) => a.number).join(', ')}`
+    : all.map((a) => `${a.block_name}-${a.number}`).join('; ')
+}
+
 /** $12,345 для целых сумм и $12,345.60 для дробных. */
 export const money = (v: number | string | null | undefined) => {
   const n = Number(v ?? 0)

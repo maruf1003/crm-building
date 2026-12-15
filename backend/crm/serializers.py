@@ -99,6 +99,10 @@ class ApartmentSerializer(ModelCleanMixin, serializers.ModelSerializer):
         sales = getattr(obj, "active_sales", None)
         if sales is None:
             sales = list(obj.sales.exclude(status=Sale.Status.CANCELLED).select_related("client")[:1])
+        if not sales:
+            sales = getattr(obj, "active_extra_sales", None)
+            if sales is None:
+                sales = list(obj.extra_sales.exclude(status=Sale.Status.CANCELLED).select_related("client")[:1])
         sale = sales[0] if sales else None
         if sale is None:
             return None
@@ -224,8 +228,7 @@ class InstallmentRowSerializer(InstallmentSerializer):
         )
 
     def get_apartment_label(self, obj) -> str:
-        a = obj.sale.apartment
-        return f"{a.block.project.name} · {a.block.name}-{a.number}"
+        return obj.sale.apartments_label
 
 
 class ScheduleRowSerializer(serializers.Serializer):
@@ -250,8 +253,7 @@ class PaymentSerializer(serializers.ModelSerializer):
         read_only_fields = ("is_cancelled", "cancel_reason")
 
     def get_apartment_label(self, obj) -> str:
-        a = obj.sale.apartment
-        return f"{a.block.project.name}, блок {a.block.name}, кв. {a.number}"
+        return obj.sale.apartments_label
 
     def validate(self, attrs):
         sale = attrs.get("sale")
@@ -300,6 +302,9 @@ class ClientShortSerializer(serializers.ModelSerializer):
 
 class SaleListSerializer(serializers.ModelSerializer):
     apartment = ApartmentShortSerializer(read_only=True)
+    extra_apartments = ApartmentShortSerializer(many=True, read_only=True)
+    total_area = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    monthly_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     client = ClientShortSerializer(read_only=True)
     seller = UserShortSerializer(read_only=True)
     total_amount = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
@@ -312,8 +317,8 @@ class SaleListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Sale
         fields = (
-            "id", "contract_number", "contract_date", "apartment", "client", "seller", "price", "discount",
-            "payment_type", "down_payment", "months", "first_due_date", "status", "total_amount", "paid_total",
+            "id", "contract_number", "contract_date", "apartment", "extra_apartments", "total_area", "client",
+            "seller", "price_per_m2", "price", "discount", "monthly_amount", "payment_type", "down_payment", "months", "first_due_date", "status", "total_amount", "paid_total",
             "debt_total", "overdue_total", "oldest_overdue", "next_due_date",
         )
 
@@ -336,6 +341,14 @@ class SaleDetailSerializer(SaleListSerializer):
 
 class SaleCreateSerializer(serializers.Serializer):
     apartment = serializers.PrimaryKeyRelatedField(queryset=Apartment.objects.all())
+    extra_apartments = serializers.PrimaryKeyRelatedField(
+        queryset=Apartment.objects.all(), many=True, required=False,
+        help_text="Ещё квартиры в этом же договоре (общая сумма, один график)",
+    )
+    price_per_m2 = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True,
+        help_text="Цена за 1 м² вручную: цена = общая площадь × цена за м²",
+    )
     client = serializers.PrimaryKeyRelatedField(queryset=Client.objects.all(), required=False)
     new_client = ClientSerializer(required=False, help_text="Новый клиент, если client не указан")
     contract_number = serializers.CharField(max_length=50)
@@ -369,7 +382,17 @@ class SaleCreateSerializer(serializers.Serializer):
         if client is None:
             client = Client.objects.create(created_by=user, **new_client)
         apartment = validated.pop("apartment")
-        price = validated.pop("price", None) or apartment.price
+        extras = validated.pop("extra_apartments", [])
+        ppm = validated.pop("price_per_m2", None)
+        apts = [apartment, *extras]
+        price = validated.pop("price", None)
+        if not price:
+            if ppm:
+                price = (sum((a.area for a in apts), Decimal("0")) * ppm).quantize(Decimal("0.01"))
+            else:
+                price = sum((a.price for a in apts), Decimal("0"))
+        validated["extra_apartments"] = extras
+        validated["price_per_m2"] = ppm
         if validated["payment_type"] == Sale.PaymentType.FULL:
             validated["down_payment"] = price - validated["discount"]
             validated["months"] = 0

@@ -105,6 +105,22 @@ class SaleFlowTests(TestCase):
         self.assertEqual(self.apt.status, Apartment.Status.FREE)
         self._sale(contract_number="2")
 
+    def test_several_apartments_in_one_contract(self):
+        from rest_framework.exceptions import ValidationError
+
+        other = Apartment.objects.create(block=self.apt.block, number=99, entrance=1, floor=1, rooms=1,
+                                         area=Decimal("30"), price_per_m2=Decimal("400"))
+        sale = self._sale(extra_apartments=[other], price=Decimal("26000"), price_per_m2=Decimal("325"))
+        other.refresh_from_db()
+        self.assertEqual(other.status, Apartment.Status.SOLD)
+        self.assertEqual(sale.total_area, self.apt.area + other.area)
+        self.assertEqual(sum(i.amount for i in sale.installments.all()), Decimal("21000"))
+        with self.assertRaises(ValidationError):
+            self._sale(apartment=other, contract_number="2")
+        services.cancel_sale(sale, self.seller, "отказ")
+        other.refresh_from_db()
+        self.assertEqual(other.status, Apartment.Status.FREE)
+
     def test_cancel_payment_reallocates(self):
         sale = self._sale()
         p = services.add_payment(sale, self.seller, amount=Decimal("1500"), kind=Payment.Kind.INSTALLMENT)

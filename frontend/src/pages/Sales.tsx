@@ -4,7 +4,7 @@ import type { SaleList } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
 import { useFilters, useList } from '../lib/hooks'
-import { date, money } from '../lib/format'
+import { aptsShort, date, money } from '../lib/format'
 import { Empty, Field, Pager, Progress, SaleBadge, SearchInput, Spinner } from '../components/ui'
 import { ObjectSellerPeriod } from '../components/SharedFilters'
 
@@ -93,7 +93,7 @@ export default function Sales() {
                     <tr key={s.id} className={`click${s.overdue_total > 0 && s.status === 'active' ? ' overdue' : ''}${s.status === 'cancelled' ? ' cancelled' : ''}`} onClick={() => nav(`/sales/${s.id}`)}>
                       <td><div className="strong nowrap">№{s.contract_number}</div><div className="small muted">{date(s.contract_date)} · {tr('pt', s.payment_type)}</div></td>
                       <td><div className="strong">{s.client.full_name}</div><div className="small muted nowrap">{s.client.phone}</div></td>
-                      <td className="nowrap">{s.apartment.block_name}-{s.apartment.number}<div className="small muted">{t.roomsN(s.apartment.rooms)} · {s.apartment.area} m²</div></td>
+                      <td className="nowrap">{aptsShort(s)}<div className="small muted">{s.extra_apartments?.length ? t.apartmentsN(s.extra_apartments.length + 1) : t.roomsN(s.apartment.rooms)} · {s.total_area} m²</div></td>
                       <td className="hide-sm small">{s.seller.full_name}</td>
                       <td className="num">{money(s.total_amount)}</td>
                       <td className="num">{money(s.paid_total)}<div style={{ width: 80, marginLeft: 'auto', marginTop: 4 }}><Progress value={s.total_amount ? (s.paid_total / s.total_amount) * 100 : 0} /></div></td>

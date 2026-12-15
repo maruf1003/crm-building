@@ -158,17 +158,27 @@ def _validate_terms(price, discount, payment_type, down_payment, months, first_d
 @transaction.atomic
 def create_sale(*, user, apartment: Apartment, client, contract_number, contract_date, price, discount,
                 payment_type, down_payment, months, first_due_date, notes="", record_down_payment=True,
-                down_payment_method=Payment.Method.CASH, schedule=None) -> Sale:
-    """Оформляет продажу: договор, график, первый взнос, статус квартиры."""
-    apartment = Apartment.objects.select_for_update().get(pk=apartment.pk)
-    if apartment.status == Apartment.Status.SOLD or apartment.sales.exclude(status=Sale.Status.CANCELLED).exists():
-        raise ValidationError({"apartment": "Квартира уже продана."})
+                down_payment_method=Payment.Method.CASH, schedule=None, extra_apartments=(),
+                price_per_m2=None) -> Sale:
+    """Оформляет продажу: договор (одна или несколько квартир), график, первый взнос, статусы квартир."""
+    ids = [apartment.pk, *(a.pk for a in extra_apartments)]
+    if len(set(ids)) != len(ids):
+        raise ValidationError({"extra_apartments": "Одна и та же квартира выбрана дважды."})
+    locked = {a.pk: a for a in Apartment.objects.select_for_update().filter(pk__in=ids)}
+    for pk in ids:
+        a = locked[pk]
+        busy = (a.sales.exclude(status=Sale.Status.CANCELLED).exists()
+                or a.extra_sales.exclude(status=Sale.Status.CANCELLED).exists())
+        if a.status == Apartment.Status.SOLD or busy:
+            raise ValidationError({"apartment": f"Квартира {a.block.name}-{a.number} уже продана."})
+    apartment = locked[apartment.pk]
+    extras = [locked[pk] for pk in ids[1:]]
     down_payment, months = _validate_terms(price, discount, payment_type, down_payment, months, first_due_date)
 
     sale = Sale.objects.create(
         apartment=apartment, client=client, seller=user, contract_number=contract_number,
         contract_date=contract_date, price=price, discount=discount, payment_type=payment_type,
-        down_payment=down_payment, months=months,
+        down_payment=down_payment, months=months, price_per_m2=price_per_m2,
         first_due_date=first_due_date if payment_type == Sale.PaymentType.INSTALLMENT else None, notes=notes,
     )
     if payment_type == Sale.PaymentType.INSTALLMENT:
@@ -186,8 +196,11 @@ def create_sale(*, user, apartment: Apartment, client, contract_number, contract
             amount=down_payment, paid_at=contract_date, method=down_payment_method, created_by=user,
             comment="Внесено при оформлении",
         )
-    apartment.status = Apartment.Status.SOLD
-    apartment.save()
+    if extras:
+        sale.extra_apartments.set(extras)
+    for a in [apartment, *extras]:
+        a.status = Apartment.Status.SOLD
+        a.save()
     refresh_status(sale)
     log(user, "create", sale, apartment=apartment, total=sale.total)
     return sale
@@ -290,8 +303,8 @@ def cancel_sale(sale: Sale, user, reason: str) -> Sale:
     sale.cancel_reason = reason
     sale.cancelled_at = timezone.now()
     sale.save()
-    apartment = sale.apartment
-    apartment.status = Apartment.Status.FREE
-    apartment.save()
+    for apartment in sale.all_apartments:
+        apartment.status = Apartment.Status.FREE
+        apartment.save()
     log(user, "cancel_sale", sale, reason=reason)
     return sale

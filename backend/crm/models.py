@@ -5,6 +5,7 @@
 Деньги — только в долларах США (Decimal, 2 знака).
 """
 
+from collections import Counter
 from decimal import Decimal
 
 from django.conf import settings
@@ -204,6 +205,14 @@ class Sale(TimeStamped):
         CANCELLED = "cancelled", "Отменена"
 
     apartment = models.ForeignKey(Apartment, verbose_name="Квартира", on_delete=models.PROTECT, related_name="sales")
+    extra_apartments = models.ManyToManyField(
+        Apartment, verbose_name="Ещё квартиры в этом договоре", blank=True, related_name="extra_sales",
+        help_text="Если клиент покупает несколько квартир одним договором: общая сумма и один график",
+    )
+    price_per_m2 = models.DecimalField(
+        "Цена за м², $", max_digits=10, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(ZERO)],
+        help_text="Вводится вручную при продаже; цена = общая площадь × цена за м²",
+    )
     client = models.ForeignKey(Client, verbose_name="Клиент", on_delete=models.PROTECT, related_name="sales")
     seller = models.ForeignKey(
         settings.AUTH_USER_MODEL, verbose_name="Продавец", on_delete=models.PROTECT, related_name="sales"
@@ -243,6 +252,34 @@ class Sale(TimeStamped):
     def total(self) -> Decimal:
         """Сумма к оплате с учётом скидки."""
         return self.price - self.discount
+
+    @property
+    def all_apartments(self) -> list:
+        """Все квартиры договора: основная и дополнительные."""
+        return [self.apartment, *self.extra_apartments.all()]
+
+    @property
+    def apartments_label(self) -> str:
+        apts = self.all_apartments
+        block = apts[0].block
+        if all(a.block_id == block.id for a in apts):
+            return f"{block.project.name}, блок {block.name}, кв. " + ", ".join(str(a.number) for a in apts)
+        return "; ".join(f"{a.block.project.name}, блок {a.block.name}, кв. {a.number}" for a in apts)
+
+    @property
+    def total_area(self) -> Decimal:
+        return sum((a.area for a in self.all_apartments), ZERO)
+
+    @property
+    def monthly_amount(self) -> Decimal:
+        """Обычный ежемесячный платёж: самая частая сумма в графике (без первого и последнего месяца)."""
+        if self.payment_type != self.PaymentType.INSTALLMENT or not self.months:
+            return ZERO
+        amounts = [i.amount for i in sorted(self.installments.all(), key=lambda i: i.number)]
+        if not amounts:
+            return (self.installment_total / self.months).quantize(Decimal("0.01"))
+        middle = amounts[1:-1] or amounts
+        return Counter(middle).most_common(1)[0][0]
 
     @property
     def installment_total(self) -> Decimal:

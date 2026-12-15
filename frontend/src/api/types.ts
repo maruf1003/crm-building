@@ -145,24 +145,32 @@ export interface DocumentFile {
 
 export type SaleStatus = 'active' | 'completed' | 'cancelled'
 
+export interface ApartmentShort {
+  id: number
+  number: number
+  entrance: number
+  floor: number
+  rooms: number
+  area: number
+  price: number
+  finish: Finish
+  block: number
+  block_name: string
+  project_name: string
+  project_address: string
+}
+
 export interface SaleList {
   id: number
   contract_number: string
   contract_date: string
-  apartment: {
-    id: number
-    number: number
-    entrance: number
-    floor: number
-    rooms: number
-    area: number
-    price: number
-    finish: Finish
-    block: number
-    block_name: string
-    project_name: string
-    project_address: string
-  }
+  apartment: ApartmentShort
+  /** Ещё квартиры в этом же договоре (общая сумма, один график) */
+  extra_apartments: ApartmentShort[]
+  total_area: number
+  price_per_m2: number | null
+  /** Обычный ежемесячный платёж */
+  monthly_amount: number
   client: { id: number; full_name: string; phone: string; email: string; telegram: string }
   seller: User
   price: number

@@ -144,6 +144,7 @@ class ScheduleReportView(APIView):
             sale_params.pop(key, None)
         sales_qs = annotate_sales(
             Sale.objects.exclude(status=Sale.Status.CANCELLED).select_related("client", "seller", "apartment__block__project")
+            .prefetch_related("extra_apartments")
         )
         sales = SaleFilter(sale_params, queryset=sales_qs, request=request).qs
         if request.query_params.get("search"):
@@ -156,7 +157,7 @@ class ScheduleReportView(APIView):
         installments = InstallmentFilter(
             inst_params, queryset=Installment.objects.filter(sale__in=sales).select_related(
                 "sale__client", "sale__apartment__block__project"
-            ), request=request,
+            ).prefetch_related("sale__extra_apartments"), request=request,
         ).qs.order_by("due_date", "sale__client__full_name")
 
         wb = Workbook()
@@ -168,9 +169,10 @@ class ScheduleReportView(APIView):
         fills = {}
         for sale in sales.order_by("client__full_name"):
             a = sale.apartment
+            apts = sale.all_apartments
             ws.append([
-                sale.client.full_name, sale.client.phone, a.block.project.name, a.block.name, a.number, a.rooms,
-                float(a.area), sale.contract_number, sale.contract_date, _seller(sale.seller), sale.total_amount,
+                sale.client.full_name, sale.client.phone, a.block.project.name, a.block.name, _numbers(sale),
+                sum(x.rooms for x in apts), float(sale.total_area), sale.contract_number, sale.contract_date, _seller(sale.seller), sale.total_amount,
                 sale.down_payment, sale.months, sale.paid_total, sale.debt_total, sale.overdue_total,
                 (today - sale.oldest_overdue).days if sale.oldest_overdue else 0, sale.next_due_date,
             ])
@@ -193,7 +195,7 @@ class ScheduleReportView(APIView):
             a = inst.sale.apartment
             ws2.append([
                 inst.sale.client.full_name, inst.sale.client.phone, inst.sale.contract_number, a.block.project.name,
-                a.block.name, a.number, inst.number, inst.due_date, inst.amount, inst.paid_amount, inst.remaining,
+                a.block.name, _numbers(inst.sale), inst.number, inst.due_date, inst.amount, inst.paid_amount, inst.remaining,
                 t["st"][st], inst.paid_date,
             ])
             if st == "overdue":
@@ -203,6 +205,12 @@ class ScheduleReportView(APIView):
         _finish(ws2, money_cols={9, 10, 11}, date_cols={8, 13}, fills=fills2,
                 widths=[28, 16, 14, 18, 8, 7, 7, 12, 12, 12, 13, 14, 12], total_cols=(9, 10, 11), totals_label=t["totals"])
         return _response(wb, "grafik" if lang == "uz" else "grafik-oplat")
+
+
+def _numbers(sale) -> str | int:
+    """Номер квартиры, или номера через запятую, если в договоре их несколько."""
+    apts = sale.all_apartments
+    return apts[0].number if len(apts) == 1 else ", ".join(str(a.number) for a in apts)
 
 
 class PaymentsReportView(APIView):
@@ -219,7 +227,8 @@ class PaymentsReportView(APIView):
     def get(self, request):
         lang = request.query_params.get("lang", "ru")
         t = T.get(lang, T["ru"])
-        qs = Payment.objects.select_related("sale__client", "sale__apartment__block__project", "created_by")
+        qs = Payment.objects.select_related("sale__client", "sale__apartment__block__project", "created_by").prefetch_related(
+            "sale__extra_apartments")
         payments = PaymentFilter(request.query_params, queryset=qs, request=request).qs.order_by("paid_at", "id")
         wb = Workbook()
         ws = _sheet(wb, t["payments"], [
@@ -231,7 +240,7 @@ class PaymentsReportView(APIView):
             a = p.sale.apartment
             ws.append([
                 p.paid_at, p.sale.client.full_name, p.sale.client.phone, p.sale.contract_number, a.block.project.name,
-                a.block.name, a.number, t["kinds"].get(p.kind, p.kind), t["methods"].get(p.method, p.method),
+                a.block.name, _numbers(p.sale), t["kinds"].get(p.kind, p.kind), t["methods"].get(p.method, p.method),
                 0 if p.is_cancelled else p.amount, p.receipt_number, p.comment or p.cancel_reason,
                 _seller(p.created_by), "✓" if p.is_cancelled else "",
             ])

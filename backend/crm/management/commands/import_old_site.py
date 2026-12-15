@@ -101,8 +101,19 @@ class Command(BaseCommand):
         for p in data["payments"]:
             payments[p["apt"]].append(p)
 
-        for key, s in sorted(data["sales"].items(), key=lambda kv: kv[1]["date"]):
-            apt = apts[key]
+        # Квартиры с одним номером договора — один договор: общая сумма, один график, общие платежи
+        groups, seen = [], set()
+        for key, s in sorted(data["sales"].items(), key=lambda kv: (kv[1]["date"], kv[0])):
+            if key in seen:
+                continue
+            keys = sorted(shared[s["contract"]], key=lambda k: apts[k].number) if s.get("contract") else [key]
+            seen.update(keys)
+            groups.append(keys)
+
+        for keys in groups:
+            parts = [data["sales"][k] for k in keys]
+            s = parts[0]
+            apt = apts[keys[0]]
             client = clients.get(s["buyer"])
             tel = phone(s["phone"])
             if client is None:
@@ -111,29 +122,38 @@ class Command(BaseCommand):
                 client.phone2 = tel
                 client.save(update_fields=["phone2"])
             number = s.get("contract") or f"{apt.block.name}-{apt.number}"
-            if s.get("contract") and len(shared[s["contract"]]) > 1:
-                number = f"{s['contract']} (кв. {apt.block.name}-{apt.number})"
             contract_date = date.fromisoformat(s["date"])
             first_due = services.add_months(contract_date, 1)
+            rows = None
+            for part in parts:  # графики квартир договора складываются помесячно
+                part_rows = schedule(part, first_due)
+                rows = part_rows if rows is None else [
+                    {"due_date": a["due_date"], "amount": a["amount"] + b["amount"]} for a, b in zip(rows, part_rows)
+                ]
+            price = sum(Decimal(str(p["price"])) for p in parts)
+            down = sum(Decimal(str(p["down"])) for p in parts)
+            area = sum(apts[k].area for k in keys)
             sale = services.create_sale(
                 user=actor, apartment=apt, client=client, contract_number=number, contract_date=contract_date,
-                price=Decimal(str(s["price"])), discount=Decimal("0"), payment_type=Sale.PaymentType.INSTALLMENT,
-                down_payment=Decimal(str(s["down"])), months=s["months"], first_due_date=first_due,
-                notes=s.get("note", ""), record_down_payment=False, schedule=schedule(s, first_due),
+                price=price, discount=Decimal("0"), payment_type=Sale.PaymentType.INSTALLMENT,
+                down_payment=down, months=s["months"], first_due_date=first_due,
+                notes="\n".join(p["note"] for p in parts if p.get("note")), record_down_payment=False, schedule=rows,
+                extra_apartments=[apts[k] for k in keys[1:]],
+                price_per_m2=(price / area).quantize(CENT) if len(keys) > 1 else None,
             )
-            down_left = Decimal(str(s["down"]))
-            for p in sorted(payments.get(key, []), key=lambda p: p["date"]):
+            down_left = down
+            for p in sorted((p for k in keys for p in payments.get(k, [])), key=lambda p: p["date"]):
                 amount = Decimal(str(p["amount"]))
-                parts = []
+                chunks = []
                 if p["kind"] == "down" and not p.get("cancelled") and down_left > 0:
                     d = min(amount, down_left)
                     down_left -= d
-                    parts.append((Payment.Kind.DOWN_PAYMENT, d, p.get("note", "") or "Первый взнос"))
+                    chunks.append((Payment.Kind.DOWN_PAYMENT, d, p.get("note", "") or "Первый взнос"))
                     amount -= d
                 if amount > 0:
                     note = p.get("note", "") if p["kind"] == "monthly" else "Сверх первого взноса (перенос со старого сайта)"
-                    parts.append((Payment.Kind.INSTALLMENT, amount, note))
-                for kind, amt, note in parts:
+                    chunks.append((Payment.Kind.INSTALLMENT, amount, note))
+                for kind, amt, note in chunks:
                     Payment.objects.create(
                         sale=sale, kind=kind, amount=amt, paid_at=date.fromisoformat(p["date"]),
                         method=Payment.Method.CASH, comment=(note or "")[:300], created_by=actor,
@@ -144,5 +164,5 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             f"Перенесено: блоков {len(by_block)}, квартир {len(apts)}, клиентов {len(clients)}, "
-            f"продаж {len(data['sales'])}, платежей {len(data['payments'])}."
+            f"договоров {len(groups)} (квартир продано {len(data['sales'])}), платежей {len(data['payments'])}."
         ))

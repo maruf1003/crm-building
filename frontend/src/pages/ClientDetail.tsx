@@ -5,7 +5,7 @@ import type { Client, SaleList } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
 import { useAll, useOne } from '../lib/hooks'
-import { date, money } from '../lib/format'
+import { aptsShort, date, money } from '../lib/format'
 import { Empty, Progress, SaleBadge, Spinner } from '../components/ui'
 import { ClientForm } from './Clients'
 
@@ -19,6 +19,9 @@ export default function ClientDetail() {
   const [editing, setEditing] = useState(false)
   if (client.isLoading || !client.data) return <Spinner />
   const c = client.data
+  const live = (sales.data ?? []).filter((s) => s.status === 'active')
+  const monthlyTotal = live.reduce((sum, s) => sum + Number(s.monthly_amount || 0), 0)
+  const aptCount = live.reduce((n, s) => n + 1 + (s.extra_apartments?.length ?? 0), 0)
   const tg = c.telegram.startsWith('@') ? `https://t.me/${c.telegram.slice(1)}` : c.telegram ? `https://t.me/${c.telegram.replace(/\D/g, '')}` : ''
   return (
     <div className="stack">
@@ -48,7 +51,8 @@ export default function ClientDetail() {
         <div className="card kpi dark">
           <div className="label">{t.totalToPay}</div>
           <div className="value">{money(c.total_amount)}</div>
-          <div className="sub">{t.paid}: {money(c.paid_total)}</div>
+          <div className="sub">{t.paid}: {money(c.paid_total)}{aptCount > 0 ? ` · ${t.apartmentsN(aptCount)}` : ''}</div>
+          {monthlyTotal > 0 && <div className="sub">{t.monthlyTotal}: <b>{money(monthlyTotal)}</b></div>}
           <div style={{ marginTop: 12 }}><Progress value={c.total_amount ? (c.paid_total / c.total_amount) * 100 : 0} /></div>
         </div>
         <div className={`card kpi${c.overdue_total > 0 ? ' alert' : ''}`}>
@@ -67,7 +71,7 @@ export default function ClientDetail() {
                 {sales.data.map((s) => (
                   <tr key={s.id} className={`click${s.overdue_total > 0 ? ' overdue' : ''}${s.status === 'cancelled' ? ' cancelled' : ''}`} onClick={() => nav(`/sales/${s.id}`)}>
                     <td><div className="strong">№{s.contract_number}</div><div className="small muted">{date(s.contract_date)}</div></td>
-                    <td>{s.apartment.project_name} · {s.apartment.block_name}-{s.apartment.number}<div className="small muted">{t.roomsN(s.apartment.rooms)}, {s.apartment.area} m²</div></td>
+                    <td>{s.apartment.project_name} · {aptsShort(s)}<div className="small muted">{s.extra_apartments?.length ? t.apartmentsN(s.extra_apartments.length + 1) : t.roomsN(s.apartment.rooms)}, {s.total_area} m²</div></td>
                     <td className="num">{money(s.total_amount)}</td>
                     <td className="num">{money(s.paid_total)}</td>
                     <td className="num">{money(s.debt_total)}</td>

@@ -7,7 +7,7 @@ import type { DocumentFile, PayKind, PayMethod, Payment, SaleDetail as Sale, Sch
 import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
 import { useOne } from '../lib/hooks'
-import { date, fileSize, money, today } from '../lib/format'
+import { aptsShort, date, fileSize, money, today } from '../lib/format'
 import { Empty, Field, InstBadge, Modal, Progress, SaleBadge, Spinner, useToast } from '../components/ui'
 import ScheduleEditor from '../components/ScheduleEditor'
 
@@ -122,7 +122,7 @@ function Receipt({ sale, payment, onClose }: { sale: Sale; payment: Payment; onC
           <dt>{t.paidAt}</dt><dd>{date(payment.paid_at)}</dd>
           <dt>{t.client}</dt><dd>{sale.client.full_name}, {sale.client.phone}</dd>
           <dt>{t.contract}</dt><dd>№{sale.contract_number} {t.contractDate.toLowerCase()} {date(sale.contract_date)}</dd>
-          <dt>{t.apartment}</dt><dd>{sale.apartment.project_name}, {t.block} {sale.apartment.block_name}, №{sale.apartment.number}</dd>
+          <dt>{t.apartment}</dt><dd>{sale.apartment.project_name}, {t.block} {aptsShort(sale)}</dd>
           <dt>{t.kind}</dt><dd>{tr('pk', payment.kind)} · {tr('pm', payment.method)}</dd>
           <dt>{t.amount}</dt><dd style={{ fontSize: '1.4rem' }} className="strong">{money(payment.amount)}</dd>
           <dt>{t.debt}</dt><dd>{money(sale.summary.debt)}</dd>
@@ -258,15 +258,19 @@ export default function SaleDetail() {
             <dt>{t.project}</dt><dd>{s.apartment.project_name}</dd>
             <dt>{t.address}</dt><dd>{s.apartment.project_address}</dd>
             <dt>{t.block}</dt><dd><Link to={`/blocks/${s.apartment.block}`}>{s.apartment.block_name}</Link></dd>
-            <dt>{t.aptNumber}</dt><dd className="strong">{s.apartment.number}</dd>
-            <dt>{t.entrance} / {t.floor}</dt><dd>{s.apartment.entrance} / {s.apartment.floor}</dd>
-            <dt>{t.rooms}</dt><dd>{t.roomsN(s.apartment.rooms)}</dd>
-            <dt>{t.area}</dt><dd>{s.apartment.area}</dd>
-            <dt>{t.finish}</dt><dd>{tr('f', s.apartment.finish)}</dd>
+            {[s.apartment, ...(s.extra_apartments ?? [])].map((a) => (
+              <div key={a.id} style={{ display: 'contents' }}>
+                <dt>{t.aptNumber}</dt>
+                <dd><span className="strong">{a.number}</span> <span className="small muted">· {t.entrance} {a.entrance} / {t.floor} {a.floor} · {t.roomsN(a.rooms)} · {a.area} m² · {tr('f', a.finish)}</span></dd>
+              </div>
+            ))}
+            {s.extra_apartments?.length > 0 && (<><dt>{t.totalArea}</dt><dd>{s.total_area} m²</dd></>)}
+            {s.price_per_m2 != null && (<><dt>{t.pricePerM2}</dt><dd>{money(s.price_per_m2)}</dd></>)}
             <dt>{t.price}</dt><dd>{money(s.price)}</dd>
             {s.payment_type === 'installment' && (<>
               <dt>{t.downPayment}</dt><dd>{money(s.down_payment)}</dd>
               <dt>{t.months}</dt><dd>{s.months}</dd>
+              <dt>{t.monthly}</dt><dd className="strong">{money(s.monthly_amount)}</dd>
             </>)}
             {s.notes && (<><dt>{t.notes}</dt><dd>{s.notes}</dd></>)}
           </dl>

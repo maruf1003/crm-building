@@ -133,6 +133,11 @@ h3 { font-size: 1rem; font-weight: 650; }
 .seg { display: inline-flex; background: var(--navy-08); border-radius: 10px; padding: 3px; }
 .seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; color: var(--navy-60); }
 .seg button.on { background: var(--surface); color: var(--navy); box-shadow: 0 1px 2px var(--navy-15); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow-y: auto; }
+.chip { border: 1px solid var(--navy-15); background: var(--surface); color: var(--navy); border-radius: 999px; padding: 6px 12px; min-height: 36px; font: inherit; font-weight: 600; cursor: pointer; }
+.chip .small { font-weight: 400; opacity: .7; }
+.chip.on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.chip:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 .sidebar .seg { background: rgb(244 246 248 / 0.1); }
 .sidebar .seg button { color: rgb(244 246 248 / 0.7); }
 .sidebar .seg button.on { background: var(--light); color: var(--navy); }
