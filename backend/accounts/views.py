@@ -11,6 +11,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import User
+from .permissions import IsSellerOrReadOnly
 from .serializers import LoginSerializer, MeSerializer, TokenSerializer, UserShortSerializer
 
 
@@ -110,6 +111,7 @@ class SellerListView(generics.ListAPIView):
     serializer_class = UserShortSerializer
     pagination_class = None
     queryset = User.objects.filter(is_active=True, role=User.Role.SELLER).order_by("first_name", "username")
+    permission_classes = [IsSellerOrReadOnly]
 
     @extend_schema(tags=["auth"], summary="Продавцы")
     def get(self, request, *args, **kwargs):

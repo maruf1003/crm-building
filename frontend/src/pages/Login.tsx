@@ -5,6 +5,7 @@ import { useI18n } from '../i18n'
 import { errorText } from '../api/client'
 import { Field } from '../components/ui'
 import { LangSwitch, Logo } from '../components/Layout'
+import { InstallButton } from '../components/AppInstall'
 
 export default function Login() {
   const { user, login } = useAuth()
@@ -56,6 +57,7 @@ export default function Login() {
           </Field>
           {error && <div className="error-box">{error}</div>}
           <button className="btn primary" disabled={busy}>{t.signIn}</button>
+          <InstallButton className="btn ghost" compact />
         </form>
       </div>
     </div>

@@ -9,7 +9,7 @@ class MeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "username", "full_name", "first_name", "last_name", "email", "phone", "role", "can_write")
+        fields = ("id", "username", "full_name", "first_name", "last_name", "email", "phone", "role", "can_write", "client")
         read_only_fields = fields
 
     def get_full_name(self, obj) -> str:

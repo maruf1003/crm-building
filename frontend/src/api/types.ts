@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'seller'
+export type Role = 'admin' | 'seller' | 'client'
 
 export interface User {
   id: number
@@ -6,6 +6,7 @@ export interface User {
   full_name: string
   role: Role
   can_write?: boolean
+  client?: number | null
 }
 
 export interface Paginated<T> {
@@ -250,4 +251,64 @@ export interface Dashboard {
     overdue_days: number
     debt: number
   }[]
+}
+
+// --- кабинет клиента ---
+export interface MyInstallment {
+  number: number
+  due_date: string
+  amount: number
+  paid_amount: number
+  remaining: number
+  status: InstStatus
+  paid_date: string | null
+}
+
+export interface MySale {
+  id: number
+  contract_number: string
+  contract_date: string
+  status: SaleStatus
+  payment_type: 'full' | 'installment'
+  apartments: { project: string; block: string; number: number; entrance: number; floor: number; rooms: number; area: number; completion_date: string | null }[]
+  apartments_label: string
+  total_area: number
+  price_per_m2: number | null
+  price: number
+  discount: number
+  total: number
+  down_payment: number
+  down_paid: number
+  months: number
+  monthly_amount: number
+  paid: number
+  remaining: number
+  paid_percent: number
+  remaining_percent: number
+  months_closed: number
+  overdue_amount: number
+  overdue_months: number
+  next_due: { date: string; amount: number } | null
+  installments: MyInstallment[]
+  payments: { paid_at: string; amount: number; kind: string; method: string; receipt_number: string }[]
+}
+
+export interface MyCabinet {
+  client: { id: number; full_name: string; phone: string }
+  today: string
+  totals: {
+    total: number; paid: number; remaining: number; paid_percent: number; remaining_percent: number
+    overdue_amount: number; monthly_amount: number; next_due: { date: string; amount: number } | null
+  }
+  sales: MySale[]
+  unread: number
+}
+
+export interface MyNotification {
+  id: number
+  kind: 'upcoming' | 'due_today' | 'overdue' | 'info'
+  title: string
+  body: string
+  created_at: string
+  read: boolean
 }

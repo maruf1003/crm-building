@@ -416,3 +416,60 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"{self.created_at:%d.%m.%Y %H:%M} {self.user} {self.action} {self.object_repr}"
+
+
+class Notification(models.Model):
+    """Уведомление в личном кабинете клиента (напоминание о платеже, просрочка)."""
+
+    class Kind(models.TextChoices):
+        UPCOMING = "upcoming", "Скоро платёж"
+        DUE_TODAY = "due_today", "Платёж сегодня"
+        OVERDUE = "overdue", "Платёж просрочен"
+        INFO = "info", "Сообщение"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="Кому", on_delete=models.CASCADE, related_name="notifications"
+    )
+    installment = models.ForeignKey(
+        Installment, verbose_name="Строка графика", on_delete=models.CASCADE, null=True, blank=True,
+        related_name="notifications",
+    )
+    kind = models.CharField("Вид", max_length=16, choices=Kind.choices, default=Kind.INFO)
+    key = models.CharField("Ключ (защита от дублей)", max_length=120, unique=True)
+    title = models.CharField("Заголовок", max_length=200)
+    body = models.TextField("Текст")
+    created_at = models.DateTimeField("Создано", auto_now_add=True, db_index=True)
+    data = models.JSONField("Данные", default=dict, blank=True)
+    read_at = models.DateTimeField("Прочитано", null=True, blank=True)
+    pushed = models.PositiveSmallIntegerField("Доставлено push на устройств", default=0)
+
+    class Meta:
+        verbose_name = "Уведомление клиенту"
+        verbose_name_plural = "Уведомления клиентам"
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.user} · {self.title}"
+
+
+class PushSubscription(models.Model):
+    """Устройство (телефон/компьютер), подписанное на push-уведомления (Web Push, VAPID)."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="Пользователь", on_delete=models.CASCADE,
+        related_name="push_subscriptions",
+    )
+    endpoint = models.URLField("Адрес push-сервиса", max_length=800, unique=True)
+    p256dh = models.CharField("Ключ p256dh", max_length=200)
+    auth = models.CharField("Ключ auth", max_length=100)
+    user_agent = models.CharField("Устройство", max_length=300, blank=True)
+    lang = models.CharField("Язык", max_length=2, default="ru", choices=[("ru", "Русский"), ("uz", "O'zbek")])
+    created_at = models.DateTimeField("Подписан", auto_now_add=True)
+    last_ok_at = models.DateTimeField("Последняя доставка", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Push-подписка"
+        verbose_name_plural = "Push-подписки"
+
+    def __str__(self):
+        return f"{self.user} · {self.user_agent[:40]}"

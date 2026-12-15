@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import axios from 'axios'
 import { refreshSession, setAccessToken, setLogoutHandler } from '../api/client'
 import type { User } from '../api/types'
+import { dropPushOnLogout } from '../lib/pwa'
 
 interface AuthState {
   user: User | null
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(async () => {
+    await dropPushOnLogout().catch(() => undefined)
     await axios.post('/api/auth/logout/', null, { withCredentials: true }).catch(() => undefined)
     setAccessToken(null)
     setUser(null)

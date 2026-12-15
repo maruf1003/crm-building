@@ -8,6 +8,7 @@ import { useAll, useOne } from '../lib/hooks'
 import { aptsShort, date, money } from '../lib/format'
 import { Empty, Progress, SaleBadge, Spinner } from '../components/ui'
 import { ClientForm } from './Clients'
+import PortalAccess from '../components/PortalAccess'
 
 export default function ClientDetail() {
   const { id } = useParams()
@@ -61,6 +62,7 @@ export default function ClientDetail() {
           <div className="sub">{t.overdue}: <span className={c.overdue_total > 0 ? 'accent strong' : ''}>{money(c.overdue_total)}</span></div>
         </div>
       </div>
+      <PortalAccess clientId={c.id} canWrite={canWrite} />
       <div className="card">
         <div className="card-head"><h2>{t.sales}</h2></div>
         {!sales.data?.length ? <Empty /> : (

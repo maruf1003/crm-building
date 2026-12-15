@@ -295,3 +295,12 @@ JAZZMIN_SETTINGS = {
     "language_chooser": False,
 }
 JAZZMIN_UI_TWEAKS = {"theme": "default", "dark_mode_theme": None}
+
+
+# --- Push-уведомления клиентам (Web Push / VAPID) и ежедневная рассылка ---------
+# Ключи: python manage.py vapid_keys. Без ключей уведомления видны только в кабинете.
+VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "")
+VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "")
+VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "mailto:admin@example.com")
+# Секрет для /api/cron/reminders/ (Vercel Cron передаёт его в заголовке Authorization: Bearer ...)
+CRON_SECRET = os.getenv("CRON_SECRET", "")

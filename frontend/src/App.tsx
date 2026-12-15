@@ -19,6 +19,7 @@ import { lazy, Suspense, type ReactNode } from 'react'
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const BlockDetail = lazy(() => import('./pages/BlockDetail'))
 const Present = lazy(() => import('./pages/Present'))
+const MyCabinet = lazy(() => import('./pages/MyCabinet'))
 
 function Private({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth()
@@ -32,6 +33,14 @@ function SellerOnly({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
+  const { user } = useAuth()
+  if (user?.role === 'client')
+    return (
+      <Routes>
+        <Route path="/my" element={<Private><MyCabinet /></Private>} />
+        <Route path="*" element={<Navigate to="/my" replace />} />
+      </Routes>
+    )
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
@@ -50,6 +59,7 @@ export default function App() {
         <Route path="schedule" element={<Schedule />} />
         <Route path="payments" element={<Payments />} />
         <Route path="reports" element={<Reports />} />
+        <Route path="my" element={<Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

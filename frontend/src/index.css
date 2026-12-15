@@ -322,3 +322,31 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .grid.keep-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 .grid > .card + .card, .tiles > .card + .card { margin-top: 0; }
 @media (max-width: 520px) { .kpi .icon { display: none; } }
+
+/* ---------- кабинет клиента / приложение ---------- */
+.portal { min-height: 100vh; background: var(--light); }
+.portal-top { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--navy); color: var(--light); }
+.portal-top .btn.ghost { color: var(--light); }
+.portal-top .seg { background: rgb(244 246 248 / 0.12); }
+.portal-top .seg button { color: var(--light); }
+.portal-main { max-width: 880px; margin: 0 auto; padding: 18px 14px 60px; padding-bottom: max(60px, env(safe-area-inset-bottom)); }
+.my-kpis { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.my-apts { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.my-apt { border: 1px solid var(--navy-15); border-radius: var(--radius-sm); padding: 10px 12px; }
+.my-split { display: flex; justify-content: space-between; gap: 12px; }
+.my-split .label { font-size: 0.8rem; color: var(--navy-60); text-transform: uppercase; letter-spacing: 0.03em; }
+.my-split .big { font-size: 1.5rem; font-weight: 750; }
+tbody tr.closed td { color: var(--navy-60); }
+.alert-box { display: flex; gap: 12px; align-items: flex-start; background: var(--coral); color: #fff; border-radius: var(--radius); padding: 14px 16px; font-weight: 600; }
+.hint-box { background: var(--navy-04); border-radius: var(--radius-sm); padding: 10px 12px; }
+.secret { margin: 0; white-space: pre-wrap; font: 600 0.95rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.notif-list { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; }
+.notif { border-left: 3px solid var(--navy-15); padding: 6px 10px; border-radius: 4px; background: var(--surface); }
+.notif.unread { background: var(--navy-04); }
+.notif.overdue { border-left-color: var(--coral); }
+.notif.due_today, .notif.upcoming { border-left-color: var(--navy); }
+.install-side { width: 100%; justify-content: center; background: rgb(244 246 248 / 0.1); color: inherit; }
+@media (display-mode: standalone) { .topbar { padding-top: max(12px, env(safe-area-inset-top)); } }
+.portal-top .seg button.on { color: var(--navy); }
+.portal table.compact th, .portal table.compact td { padding-left: 8px; padding-right: 8px; }
+@media (max-width: 520px) { .portal .hide-sm { display: none; } }

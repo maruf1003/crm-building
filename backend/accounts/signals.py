@@ -35,3 +35,5 @@ def sync_role(sender, instance: User, created, **kwargs):
         instance.groups.add(group)
     else:
         instance.groups.remove(group)
+        if instance.role == User.Role.CLIENT and instance.is_staff:
+            User.objects.filter(pk=instance.pk).update(is_staff=False)

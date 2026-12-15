@@ -165,3 +165,20 @@ class AuditLogAdmin(admin.ModelAdmin):
 
 
 admin.site.site_header = "Sultan Saray CRM"
+
+
+from .models import Notification, PushSubscription  # noqa: E402
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "user", "kind", "title", "pushed", "read_at")
+    list_filter = ("kind",)
+    search_fields = ("title", "body", "user__username", "user__first_name", "user__last_name")
+    raw_id_fields = ("user", "installment")
+
+
+@admin.register(PushSubscription)
+class PushSubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("user", "user_agent", "created_at", "last_ok_at")
+    raw_id_fields = ("user",)

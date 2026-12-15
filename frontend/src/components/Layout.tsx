@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
 import type { Lang } from '../i18n/dict'
 import { DEMO } from '../api/client'
+import { InstallButton } from './AppInstall'
 
 export function LangSwitch() {
   const { lang, setLang } = useI18n()
@@ -98,6 +99,7 @@ export default function Layout() {
             </button>
           </div>
           <LangSwitch />
+          <InstallButton className="btn sm install-side" compact />
         </div>
       </aside>
       <div className="backdrop" onClick={() => setOpen(false)} />
