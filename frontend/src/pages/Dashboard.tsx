@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AlertTriangle, Building, CalendarClock, CircleDollarSign, FileSignature, Wallet } from 'lucide-react'
@@ -8,6 +9,7 @@ import { useI18n } from '../i18n'
 import { useAll, useFilters } from '../lib/hooks'
 import { date, money, moneyShort, today } from '../lib/format'
 import { Empty, Field, Spinner } from '../components/ui'
+import DashboardDrill, { type Drill } from '../components/DashboardDrill'
 
 const NAVY = '#1B2A41'
 const CORAL = '#E4572E'
@@ -35,6 +37,24 @@ export default function Dashboard() {
   }
   const scope = { project: filters.project, block: filters.block, seller: filters.seller }
   const in30 = (() => { const d = new Date(); d.setDate(d.getDate() + 30); return d.toLocaleDateString('sv-SE') })()
+  const [open, setOpen] = useState('')
+  const toggle = (k: string) => {
+    setOpen((v) => (v === k ? '' : k))
+    setTimeout(() => document.getElementById('drill')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 150)
+  }
+  const period = { date_from: data?.period.date_from, date_to: data?.period.date_to }
+  const drills: Record<string, Omit<Drill, 'href'> & { path: string }> = {
+    portfolio: { key: 'portfolio', title: t.kpiPortfolio, kind: 'sales', path: '/sales', params: { ...scope, ordering: '-contract_date' } },
+    debt: { key: 'debt', title: t.kpiDebt, kind: 'clients', path: '/clients', params: { has_debt: 'true', project: filters.project, seller: filters.seller, ordering: '-debt_total' } },
+    overdue: { key: 'overdue', title: t.kpiOverdue, kind: 'sales', path: '/sales', params: { ...scope, has_overdue: 'true', ordering: '-overdue_total' } },
+    upcoming: { key: 'upcoming', title: t.kpiUpcoming, kind: 'installments', path: '/schedule', params: { ...scope, status: 'unpaid', date_from: today(), date_to: in30, ordering: 'due_date' } },
+    period: { key: 'period', title: t.kpiSalesPeriod, kind: 'sales', path: '/sales', params: { ...scope, ...period, ordering: '-contract_date' } },
+    received: { key: 'received', title: t.kpiReceived, kind: 'payments', path: '/payments', params: { ...scope, ...period, is_cancelled: 'false', ordering: '-paid_at' } },
+    sold: { key: 'sold', title: t.kpiSold, kind: 'apartments', path: '/apartments', params: { project: filters.project, block: filters.block, status: 'sold', ordering: 'number' } },
+    free: { key: 'free', title: `${t.kpiFree} / ${t.kpiReserved}`, kind: 'apartments', path: '/apartments', params: { project: filters.project, block: filters.block, status: 'free,reserved', ordering: 'number' } },
+  }
+  const d = open ? drills[open] : null
+  const drill: Drill | null = d ? { ...d, href: to(d.path, d.params) } : null
 
   return (
     <div className="stack">
@@ -76,59 +96,60 @@ export default function Dashboard() {
       ) : (
         <>
           <div className="grid grid-4">
-            <Link className="card kpi dark link" to={to('/sales', { ...scope })}>
+            <button type="button" className={`card kpi dark link${open === 'portfolio' ? ' on' : ''}`} aria-expanded={open === 'portfolio'} onClick={() => toggle('portfolio')}>
               <CircleDollarSign className="icon" size={36} />
               <div className="label">{t.kpiPortfolio}</div>
               <div className="value">{money(data.portfolio.total)}</div>
               <div className="sub">{t.paid}: {money(data.portfolio.paid)}</div>
-            </Link>
-            <Link className="card kpi link" to={to('/clients', { has_debt: 'true', project: filters.project, seller: filters.seller, ordering: '-debt_total' })}>
+            </button>
+            <button type="button" className={`card kpi link${open === 'debt' ? ' on' : ''}`} aria-expanded={open === 'debt'} onClick={() => toggle('debt')}>
               <Wallet className="icon" size={36} />
               <div className="label">{t.kpiDebt}</div>
               <div className="value">{money(data.portfolio.debt)}</div>
               <div className="sub">{t.contractsN(data.portfolio.contracts)}</div>
-            </Link>
-            <Link className="card kpi alert link" to={to('/sales', { ...scope, has_overdue: 'true', ordering: '-overdue_total' })}>
+            </button>
+            <button type="button" className={`card kpi alert link${open === 'overdue' ? ' on' : ''}`} aria-expanded={open === 'overdue'} onClick={() => toggle('overdue')}>
               <AlertTriangle className="icon" size={36} />
               <div className="label">{t.kpiOverdue}</div>
               <div className="value">{money(data.portfolio.overdue)}</div>
               <div className="sub">{data.portfolio.overdue_clients} {t.kpiOverdueClients}</div>
-            </Link>
-            <Link className="card kpi link" to={to('/schedule', { ...scope, status: 'unpaid', date_from: today(), date_to: in30 })}>
+            </button>
+            <button type="button" className={`card kpi link${open === 'upcoming' ? ' on' : ''}`} aria-expanded={open === 'upcoming'} onClick={() => toggle('upcoming')}>
               <CalendarClock className="icon" size={36} />
               <div className="label">{t.kpiUpcoming}</div>
               <div className="value">{money(data.upcoming_30d.amount)}</div>
               <div className="sub">{data.upcoming_30d.count} × {t.payment.toLowerCase()}</div>
-            </Link>
-            <Link className="card kpi link" to={to('/sales', { ...scope, date_from: data.period.date_from, date_to: data.period.date_to })}>
+            </button>
+            <button type="button" className={`card kpi link${open === 'period' ? ' on' : ''}`} aria-expanded={open === 'period'} onClick={() => toggle('period')}>
               <FileSignature className="icon" size={36} />
               <div className="label">{t.kpiSalesPeriod}</div>
               <div className="value">{data.period.count}</div>
               <div className="sub">{money(data.period.amount)} · {date(data.period.date_from)} – {date(data.period.date_to)}</div>
-            </Link>
-            <Link className="card kpi link" to={to('/payments', { ...scope, date_from: data.period.date_from, date_to: data.period.date_to })}>
+            </button>
+            <button type="button" className={`card kpi link${open === 'received' ? ' on' : ''}`} aria-expanded={open === 'received'} onClick={() => toggle('received')}>
               <Wallet className="icon" size={36} />
               <div className="label">{t.kpiReceived}</div>
               <div className="value">{money(data.period.received)}</div>
               <div className="sub">{t.pt_installment}: {data.period.installment} · {t.pt_full}: {data.period.full}</div>
-            </Link>
-            <Link className="card kpi link" to={to('/apartments', { project: filters.project, block: filters.block, status: 'sold' })}>
+            </button>
+            <button type="button" className={`card kpi link${open === 'sold' ? ' on' : ''}`} aria-expanded={open === 'sold'} onClick={() => toggle('sold')}>
               <Building className="icon" size={36} />
               <div className="label">{t.kpiSold}</div>
               <div className="value">
                 {data.apartments.sold} <span className="muted small">/ {data.apartments.total}</span>
               </div>
               <div className="sub">{data.apartments.total ? Math.round((data.apartments.sold / data.apartments.total) * 100) : 0}%</div>
-            </Link>
-            <Link className="card kpi link" to={to('/apartments', { project: filters.project, block: filters.block, status: 'free,reserved' })}>
+            </button>
+            <button type="button" className={`card kpi link${open === 'free' ? ' on' : ''}`} aria-expanded={open === 'free'} onClick={() => toggle('free')}>
               <Building className="icon" size={36} />
               <div className="label">{t.kpiFree} / {t.kpiReserved}</div>
               <div className="value">
                 {data.apartments.free} <span className="accent">/ {data.apartments.reserved}</span>
               </div>
               <div className="sub">{t.freeValue}: {moneyShort(data.apartments.free_value)}</div>
-            </Link>
+            </button>
           </div>
+          {drill && <DashboardDrill key={drill.key + JSON.stringify(drill.params)} drill={drill} onClose={() => setOpen('')} />}
 
           <div className="card">
             <div className="card-head"><h2>{t.chartCash}</h2></div>
