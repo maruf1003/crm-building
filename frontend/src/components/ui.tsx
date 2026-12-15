@@ -1,0 +1,131 @@
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { X, Search } from 'lucide-react'
+import { useI18n } from '../i18n'
+import type { AptStatus, InstStatus, SaleStatus } from '../api/types'
+
+export function Spinner() {
+  return <div className="spinner" />
+}
+
+export function Empty({ children }: { children?: ReactNode }) {
+  const { t } = useI18n()
+  return <div className="empty">{children ?? t.empty}</div>
+}
+
+export function Field({ label, hint, error, children, full }: { label: string; hint?: string; error?: string; children: ReactNode; full?: boolean }) {
+  return (
+    <label className={`field${full ? ' full' : ''}`}>
+      <span>{label}</span>
+      {children}
+      {hint && <small className="hint">{hint}</small>}
+      {error && <small className="err">{error}</small>}
+    </label>
+  )
+}
+
+export function SearchInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  const { t } = useI18n()
+  const [local, setLocal] = useState(value)
+  useEffect(() => setLocal(value), [value])
+  useEffect(() => {
+    const id = setTimeout(() => local !== value && onChange(local), 350)
+    return () => clearTimeout(id)
+  }, [local, value, onChange])
+  return (
+    <div className="searchbox">
+      <Search size={16} />
+      <input value={local} onChange={(e) => setLocal(e.target.value)} placeholder={placeholder ?? t.search} />
+    </div>
+  )
+}
+
+export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true">
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button className="btn ghost icon" onClick={onClose} aria-label="close">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="modal-body">{children}</div>
+        {footer && <div className="modal-foot">{footer}</div>}
+      </div>
+    </div>
+  )
+}
+
+export function Pager({ page, count, pageSize = 25, onPage }: { page: number; count: number; pageSize?: number; onPage: (p: number) => void }) {
+  const { t } = useI18n()
+  const pages = Math.max(1, Math.ceil(count / pageSize))
+  return (
+    <div className="pager">
+      <span className="muted small">
+        {t.total}: <b>{count}</b>
+      </span>
+      {pages > 1 && (
+        <div className="row">
+          <button className="btn sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>‹</button>
+          <span className="small">
+            {t.page} {page} {t.of} {pages}
+          </span>
+          <button className="btn sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>›</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function AptBadge({ status }: { status: AptStatus }) {
+  const { tr } = useI18n()
+  const cls = status === 'sold' ? 'solid' : status === 'reserved' ? 'coral' : 'outline'
+  return <span className={`badge ${cls}`}>{tr('as', status)}</span>
+}
+
+export function InstBadge({ status }: { status: InstStatus }) {
+  const { tr } = useI18n()
+  const cls = status === 'overdue' ? 'coral' : status === 'paid' ? 'solid' : status === 'partial' ? 'navy' : 'outline'
+  return <span className={`badge ${cls}`}>{tr('is', status)}</span>
+}
+
+export function SaleBadge({ status, overdue }: { status: SaleStatus; overdue?: number }) {
+  const { t, tr } = useI18n()
+  if (status === 'active' && overdue && overdue > 0) return <span className="badge coral">{t.overdue}</span>
+  const cls = status === 'completed' ? 'solid' : status === 'cancelled' ? 'muted' : 'navy'
+  return <span className={`badge ${cls}`}>{tr('ss', status)}</span>
+}
+
+export function Progress({ value, alert }: { value: number; alert?: boolean }) {
+  return (
+    <div className={`progress${alert ? ' alert' : ''}`}>
+      <div style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+    </div>
+  )
+}
+
+// ---------- toast ----------
+const ToastCtx = createContext<(msg: string, err?: boolean) => void>(() => undefined)
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null)
+  const show = useCallback((msg: string, err?: boolean) => setToast({ msg, err }), [])
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => setToast(null), toast.err ? 6000 : 2800)
+    return () => clearTimeout(id)
+  }, [toast])
+  return (
+    <ToastCtx.Provider value={show}>
+      {children}
+      {toast && <div className={`toast${toast.err ? ' err' : ''}`}>{toast.msg}</div>}
+    </ToastCtx.Provider>
+  )
+}
+
+export const useToast = () => useContext(ToastCtx)

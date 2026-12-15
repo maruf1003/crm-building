@@ -1,0 +1,245 @@
+export type Role = 'admin' | 'seller'
+
+export interface User {
+  id: number
+  username: string
+  full_name: string
+  role: Role
+  can_write?: boolean
+}
+
+export interface Paginated<T> {
+  count: number
+  next: string | null
+  previous: string | null
+  results: T[]
+}
+
+export interface Project {
+  id: number
+  name: string
+  address: string
+  description: string
+  status: 'planning' | 'construction' | 'completed'
+  cover: string | null
+  latitude: number | null
+  longitude: number | null
+  blocks_count: number
+  apartments_total: number
+  apartments_free: number
+  apartments_sold: number
+}
+
+export interface Block {
+  id: number
+  project: number
+  project_name: string
+  name: string
+  floors: number
+  entrances: number
+  completion_date: string | null
+  description: string
+  cover: string | null
+  model_3d: string | null
+  model_3d_poster: string | null
+  tour_url: string
+  default_price_per_m2: number | null
+  apartments_total: number
+  apartments_free: number
+  apartments_reserved: number
+  apartments_sold: number
+}
+
+export type AptStatus = 'free' | 'reserved' | 'sold'
+export type Finish = 'shell' | 'renovated'
+
+export interface Apartment {
+  id: number
+  block: number
+  block_name: string
+  project: number
+  project_name: string
+  number: number
+  entrance: number
+  floor: number
+  rooms: number
+  area: number
+  price_per_m2: number
+  price: number
+  finish: Finish
+  status: AptStatus
+  reserved_until: string | null
+  reserved_for: string
+  has_balcony: boolean
+  layout: string | null
+  notes: string
+  active_sale: { id: number; contract_number: string; client: string } | null
+}
+
+export interface Client {
+  id: number
+  full_name: string
+  phone: string
+  phone2: string
+  email: string
+  telegram: string
+  passport: string
+  address: string
+  notes: string
+  created_by: User | null
+  created_at: string
+  sales_count: number
+  total_amount: number
+  paid_total: number
+  debt_total: number
+  overdue_total: number
+}
+
+export type InstStatus = 'paid' | 'partial' | 'overdue' | 'upcoming'
+
+export interface Installment {
+  id: number
+  number: number
+  due_date: string
+  amount: number
+  paid_amount: number
+  remaining: number
+  paid_date: string | null
+  status: InstStatus
+}
+
+export type PayMethod = 'cash' | 'card' | 'transfer'
+export type PayKind = 'down_payment' | 'installment' | 'full'
+
+export interface Payment {
+  id: number
+  sale: number
+  contract_number: string
+  client_id: number
+  client_name: string
+  apartment_label: string
+  kind: PayKind
+  amount: number
+  paid_at: string
+  method: PayMethod
+  receipt_number: string
+  comment: string
+  created_by: User | null
+  is_cancelled: boolean
+  cancel_reason: string
+  created_at: string
+}
+
+export interface DocumentFile {
+  id: number
+  sale: number
+  contract_number: string
+  client_name: string
+  doc_type: 'contract' | 'passport' | 'receipt' | 'other'
+  title: string
+  file: string
+  size: number
+  uploaded_by: User | null
+  created_at: string
+}
+
+export type SaleStatus = 'active' | 'completed' | 'cancelled'
+
+export interface SaleList {
+  id: number
+  contract_number: string
+  contract_date: string
+  apartment: {
+    id: number
+    number: number
+    entrance: number
+    floor: number
+    rooms: number
+    area: number
+    price: number
+    finish: Finish
+    block: number
+    block_name: string
+    project_name: string
+    project_address: string
+  }
+  client: { id: number; full_name: string; phone: string; email: string; telegram: string }
+  seller: User
+  price: number
+  discount: number
+  payment_type: 'full' | 'installment'
+  down_payment: number
+  months: number
+  first_due_date: string | null
+  status: SaleStatus
+  total_amount: number
+  paid_total: number
+  debt_total: number
+  overdue_total: number
+  oldest_overdue: string | null
+  next_due_date: string | null
+}
+
+export interface SaleDetail extends SaleList {
+  notes: string
+  cancel_reason: string
+  cancelled_at: string | null
+  installments: Installment[]
+  payments: Payment[]
+  documents: DocumentFile[]
+  summary: {
+    total: number
+    paid: number
+    debt: number
+    down_payment_paid: number
+    overdue_amount: number
+    overdue_months: number
+    overdue_days: number
+    next_due: { due_date: string; amount: number } | null
+    progress: number
+  }
+}
+
+export interface ScheduleRow {
+  number?: number
+  due_date: string
+  amount: number
+}
+
+export interface Dashboard {
+  period: {
+    date_from: string
+    date_to: string
+    count: number
+    amount: number
+    installment: number
+    full: number
+    received: number
+  }
+  apartments: { total: number; free: number; reserved: number; sold: number; free_value: number }
+  portfolio: { contracts: number; total: number; paid: number; debt: number; overdue: number; overdue_clients: number }
+  upcoming_30d: { amount: number; count: number }
+  monthly: { month: string; received: number; planned: number; sales: number }[]
+  by_block: {
+    block: number
+    block__name: string
+    block__project__name: string
+    total: number
+    free: number
+    reserved: number
+    sold: number
+  }[]
+  by_seller: { seller: number; name: string; count: number; amount: number }[]
+  by_rooms: { rooms: number; count: number }[]
+  top_debtors: {
+    sale_id: number
+    contract_number: string
+    client_id: number
+    client: string
+    phone: string
+    apartment: string
+    overdue: number
+    overdue_days: number
+    debt: number
+  }[]
+}
