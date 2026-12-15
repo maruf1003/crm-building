@@ -96,7 +96,7 @@ export default function Dashboard() {
       ) : (
         <>
           <div className="grid grid-4">
-            <button type="button" className={`card kpi dark link${open === 'portfolio' ? ' on' : ''}`} aria-expanded={open === 'portfolio'} onClick={() => toggle('portfolio')}>
+            <button type="button" className={`card kpi link${open === 'portfolio' ? ' on' : ''}`} aria-expanded={open === 'portfolio'} onClick={() => toggle('portfolio')}>
               <CircleDollarSign className="icon" size={36} />
               <div className="label">{t.kpiPortfolio}</div>
               <div className="value">{money(data.portfolio.total)}</div>
