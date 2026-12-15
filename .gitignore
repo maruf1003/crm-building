@@ -24,3 +24,7 @@ Thumbs.db
 .vscode/
 *.log
 backend/db.sqlite3
+
+# Миграции Django не храним в git: перед migrate запускайте makemigrations
+backend/*/migrations/*
+!backend/*/migrations/__init__.py

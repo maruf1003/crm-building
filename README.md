@@ -55,6 +55,7 @@ docker compose exec backend python manage.py seed_demo --password "СвойПа�
 cd backend
 python -m venv .venv && .venv/bin/pip install -r requirements.txt   # Windows: .venv\Scripts\pip
 echo DJANGO_DEBUG=1 > ../.env                                        # + POSTGRES_* при необходимости
+python manage.py makemigrations accounts crm
 python manage.py migrate
 python manage.py seed_demo
 python manage.py runserver

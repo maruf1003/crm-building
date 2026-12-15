@@ -22,7 +22,7 @@
 5. `vercel deploy --prod`.
 6. Миграции и суперпользователь (с локальной машины):
    `vercel env pull .env.production.local --environment=production`, затем с этими переменными
-   `python manage.py migrate` и `python manage.py ensure_superuser --username admin --password ...`.
+   `python manage.py makemigrations accounts crm`, `python manage.py migrate` и `python manage.py ensure_superuser --username admin --password ...`.
 
 ## Frontend
 
