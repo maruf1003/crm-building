@@ -68,6 +68,11 @@ class Command(BaseCommand):
         if not actor:
             raise CommandError("Нет ни одного пользователя: сначала создайте суперпользователя.")
 
+        # 3D-модели, фото и ссылки на туры блоков сохраняем: в старом сайте их нет, а загружали их вручную
+        BLOCK_MEDIA = ("cover", "model_3d", "model_3d_poster", "tour_url", "description", "completion_date")
+        kept_media = {b.name: {f: getattr(b, f) for f in BLOCK_MEDIA} for b in Block.objects.all()} if wipe else {}
+        project_cover = Project.objects.filter(name="Sultan Saray").values_list("cover", flat=True).first() if wipe else None
+
         if wipe:
             for model in (Payment, Installment, Document, Sale, Client, Apartment, Block, Project, AuditLog):
                 model.objects.all().delete()
@@ -75,7 +80,7 @@ class Command(BaseCommand):
         elif Project.objects.filter(name="Sultan Saray").exists():
             raise CommandError("Объект Sultan Saray уже есть. Запустите с --wipe, чтобы заменить данные.")
 
-        project = Project.objects.create(name="Sultan Saray", status=Project.Status.CONSTRUCTION)
+        project = Project.objects.create(name="Sultan Saray", status=Project.Status.CONSTRUCTION, cover=project_cover or "")
         by_block = defaultdict(list)
         for a in data["apartments"]:
             by_block[a["block"]].append(a)
@@ -85,6 +90,7 @@ class Command(BaseCommand):
             block = Block.objects.create(
                 project=project, name=str(b), floors=max(r["floor"] for r in rows),
                 entrances=max(r["entrance"] for r in rows), default_price_per_m2=PPM,
+                **{f: v for f, v in kept_media.get(str(b), {}).items() if v},
             )
             for r in sorted(rows, key=lambda r: r["no"]):
                 apts[r["id"]] = Apartment.objects.create(
