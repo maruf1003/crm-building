@@ -2,6 +2,25 @@
 name = "sultan-saray-crm-backend"
 version = "1.0.0"
 requires-python = ">=3.12"
+dependencies = [
+    "django==6.1.4",
+    "django-cors-headers==4.9.0",
+    "django-filter==26.2",
+    "django-jazzmin==4.3.0",
+    "djangorestframework==3.18.3",
+    "djangorestframework-simplejwt==5.5.1",
+    "drf-spectacular==0.30.0",
+    "drf-spectacular-sidecar==2026.10.1",
+    "gunicorn==27.0.1",
+    "openpyxl==3.1.5",
+    "pillow==13.0.0",
+    "psycopg==3.3.10",
+    "psycopg-binary==3.3.10",
+    "python-dotenv==1.2.4",
+    "pywebpush==2.5.0",
+    "vercel-blob==0.6.4",
+    "whitenoise==6.12.0",
+]
 
 [tool.vercel]
 entrypoint = "config.wsgi:application"

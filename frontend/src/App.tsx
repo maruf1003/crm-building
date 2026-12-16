@@ -37,6 +37,8 @@ export default function App() {
   if (user?.role === 'client')
     return (
       <Routes>
+        {/* /login остаётся, пока проигрывается анимация успешного входа, затем Login уводит на «/» → /my */}
+        <Route path="/login" element={<Login />} />
         <Route path="/my" element={<Private><MyCabinet /></Private>} />
         <Route path="*" element={<Navigate to="/my" replace />} />
       </Routes>

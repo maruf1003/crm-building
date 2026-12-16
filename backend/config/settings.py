@@ -10,9 +10,10 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-# .env ищется в корне проекта и в папке backend/ (переменные окружения сервера важнее файла)
-load_dotenv(BASE_DIR.parent / ".env")
+# Настройки бэкенда — в backend/.env; корневой .env (docker compose) — запасной.
+# Переменные окружения сервера важнее обоих файлов.
 load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR.parent / ".env")
 
 
 def env_bool(name: str, default: bool = False) -> bool:
@@ -236,8 +237,10 @@ SECURE_REFERRER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "SAMEORIGIN"
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = False
-if not DEBUG:
+# За HTTPS-прокси (Cloudflare Tunnel, nginx): запрос считается https, ссылки на файлы строятся с https://
+if not DEBUG or env_bool("DJANGO_BEHIND_PROXY", False):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+if not DEBUG:
     SECURE_SSL_REDIRECT = env_bool("DJANGO_SSL_REDIRECT", not os.getenv("VERCEL"))
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True

@@ -89,6 +89,14 @@ h3 { font-size: 1rem; font-weight: 650; }
 .page-head .actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .burger { display: none; }
 .backdrop { display: none; }
+.main { transition: margin-left 0.2s ease; }
+.sidebar .btn.sidebar-close { margin-left: auto; color: var(--light); background: rgb(244 246 248 / 0.1); opacity: 1; }
+.sidebar .btn.sidebar-close:hover { background: rgb(244 246 248 / 0.2); }
+/* компьютер: меню спрятано — страница во всю ширину, слева кнопка ☰ */
+.shell.collapsed .sidebar { transform: translateX(-100%); }
+.shell.collapsed .main { margin-left: 0; }
+.shell.collapsed .content { max-width: none; }
+.shell.collapsed .burger { display: inline-flex; }
 
 /* ---------- surfaces ---------- */
 .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
@@ -264,8 +272,9 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .login { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
 .login-art { background: var(--navy); color: var(--light); padding: 48px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; }
+.login-orb { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.login-art > :not(.login-orb) { position: relative; z-index: 1; }
 .login-art h1 { font-size: 2.4rem; line-height: 1.1; max-width: 420px; }
-.login-art .glow { position: absolute; width: 520px; height: 520px; border-radius: 50%; right: -160px; bottom: -200px; background: radial-gradient(circle, rgb(228 87 46 / 0.45), transparent 65%); }
 .login-form { display: grid; place-items: center; padding: 24px; }
 .login-form form { width: min(380px, 100%); display: grid; gap: 16px; }
 .doc-list { display: grid; gap: 8px; }
@@ -292,7 +301,7 @@ tfoot td { font-weight: 700; border-bottom: 0; }
   .content { padding: 18px 14px 60px; }
   .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
   .login { grid-template-columns: 1fr; }
-  .login-art { padding: 28px; min-height: 220px; }
+  .login-art { padding: 28px; min-height: 300px; }
   .login-art h1 { font-size: 1.7rem; }
   .viewer { height: 340px; }
   .hide-sm { display: none; }

@@ -1,28 +1,31 @@
 import { useState } from 'react'
-import { Bell, BellOff, Download, Share } from 'lucide-react'
+import { Bell, Download, Share } from 'lucide-react'
 import { useI18n } from '../i18n'
-import { usePush, useInstall } from '../lib/pwa'
+import { isIos, usePush, useInstall } from '../lib/pwa'
 
-/** Кнопка «Установить приложение» (Android/Chrome/Edge — системный диалог, iPhone — подсказка). */
+/**
+ * Кнопка «Установить приложение» — видна всегда, пока страница открыта в браузере (не как приложение).
+ * Chrome/Edge/Android — системный диалог; где диалога нет (iPhone, уже установлено, Firefox) — подсказка.
+ */
 export function InstallButton({ className = 'btn', compact, card }: { className?: string; compact?: boolean; card?: boolean }) {
   const { t } = useI18n()
   const inst = useInstall()
-  const [showIos, setShowIos] = useState(false)
-  if (inst.installed || (!inst.canPrompt && !inst.iosHint)) return null
+  const [showHint, setShowHint] = useState(false)
+  if (inst.installed) return null
   return (
     <div className={card ? 'card stack' : 'stack'} style={{ gap: 8 }}>
       <button
         type="button"
         className={className}
         title={t.installHint}
-        onClick={() => (inst.canPrompt ? inst.prompt() : setShowIos((v) => !v))}
+        onClick={() => (inst.canPrompt ? inst.prompt() : setShowHint((v) => !v))}
       >
         <Download size={16} /> {t.installApp}
       </button>
       {!compact && <div className="small muted">{t.installHint}</div>}
-      {showIos && (
+      {showHint && (
         <div className="hint-box small">
-          <Share size={14} /> {t.installIos}
+          {isIos() ? <><Share size={14} /> {t.installIos}</> : t.installManual}
         </div>
       )}
     </div>
@@ -38,7 +41,6 @@ export function PushToggle() {
     return (
       <div className="row">
         <span className="badge solid"><Bell size={13} /> {t.notifEnabled}</span>
-        <button className="btn ghost sm" onClick={push.disable}><BellOff size={14} /> {t.notifOff}</button>
       </div>
     )
   const note =

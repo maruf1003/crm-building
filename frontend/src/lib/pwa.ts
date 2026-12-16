@@ -78,6 +78,19 @@ async function serverKey(): Promise<string | null> {
   return data.enabled ? data.public_key : null
 }
 
+/** Подписка этого браузера, если она сделана с текущим ключом сервера. Подписку со старым ключом (после смены VAPID) снимаем. */
+async function currentSubscription(reg: ServiceWorkerRegistration, key: string) {
+  const sub = await reg.pushManager.getSubscription()
+  if (!sub) return null
+  const own = sub.options.applicationServerKey
+  const want = keyToBytes(key)
+  const same = !!own && own.byteLength === want.byteLength && new Uint8Array(own).every((b, i) => b === want[i])
+  if (same) return sub
+  await api.delete('/push/subscribe/', { data: { endpoint: sub.endpoint } }).catch(() => undefined)
+  await sub.unsubscribe().catch(() => undefined)
+  return null
+}
+
 export function usePush(lang: string) {
   const [state, setState] = useState<PushState>('loading')
 
@@ -90,7 +103,7 @@ export function usePush(lang: string) {
       if (!key) return setState('server-off')
       if (Notification.permission === 'denied') return setState('denied')
       const reg = await navigator.serviceWorker.ready
-      const sub = await reg.pushManager.getSubscription()
+      const sub = await currentSubscription(reg, key)
       if (alive) setState(sub ? 'on' : 'off')
       // обновим язык подписки на сервере, если клиент переключил RU/UZ
       if (sub) api.post('/push/subscribe/', { ...sub.toJSON(), lang }).catch(() => undefined)
@@ -109,7 +122,7 @@ export function usePush(lang: string) {
       if (perm !== 'granted') return setState(perm === 'denied' ? 'denied' : 'off')
       const reg = await navigator.serviceWorker.ready
       const sub =
-        (await reg.pushManager.getSubscription()) ??
+        (await currentSubscription(reg, key)) ??
         (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(key) }))
       await api.post('/push/subscribe/', { ...sub.toJSON(), lang })
       setState('on')

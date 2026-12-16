@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import axios from 'axios'
-import { refreshSession, setAccessToken, setLogoutHandler } from '../api/client'
+import { API_URL, refreshSession, setAccessToken, setLogoutHandler } from '../api/client'
 import type { User } from '../api/types'
 import { dropPushOnLogout } from '../lib/pwa'
 
@@ -30,14 +30,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = useCallback(async (username: string, password: string) => {
-    const { data } = await axios.post('/api/auth/login/', { username, password }, { withCredentials: true })
+    const { data } = await axios.post(`${API_URL}/api/auth/login/`, { username, password }, { withCredentials: true })
     setAccessToken(data.access)
     setUser(data.user)
   }, [])
 
   const logout = useCallback(async () => {
     await dropPushOnLogout().catch(() => undefined)
-    await axios.post('/api/auth/logout/', null, { withCredentials: true }).catch(() => undefined)
+    await axios.post(`${API_URL}/api/auth/logout/`, null, { withCredentials: true }).catch(() => undefined)
     setAccessToken(null)
     setUser(null)
   }, [])

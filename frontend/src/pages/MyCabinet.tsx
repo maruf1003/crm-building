@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Bell, CalendarClock, CheckCircle2, LogOut } from 'lucide-react'
-import { api } from '../api/client'
+import { api, errorText } from '../api/client'
 import type { MyCabinet as Cabinet, MyNotification, MySale } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
@@ -173,7 +173,7 @@ export default function MyCabinet() {
         </div>
       </header>
       <main className="portal-main stack">
-        {!d || !tot ? <Spinner /> : (
+        {q.isError ? <div className="error-box">{errorText(q.error)}</div> : !d || !tot ? <Spinner /> : (
           <>
             <div>
               <h1 style={{ margin: '4px 0 2px' }}>{t.myGreeting(d.client.full_name || user?.full_name || '')}</h1>

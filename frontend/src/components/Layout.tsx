@@ -1,8 +1,8 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Building2, DoorOpen, Users, FileSignature, CalendarClock, Wallet, FileSpreadsheet,
-  Menu, LogOut, Shield, BookOpen,
+  Menu, LogOut, Shield, PanelLeftClose,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
@@ -35,7 +35,21 @@ export function Logo() {
 export default function Layout() {
   const { user, logout, canWrite } = useAuth()
   const { t, lang } = useI18n()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(false) // телефон: меню выезжает поверх страницы
+  // компьютер: меню можно спрятать, выбор запоминается
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('sidebar-collapsed') === '1')
+  useEffect(() => {
+    localStorage.setItem('sidebar-collapsed', collapsed ? '1' : '0')
+  }, [collapsed])
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+  const isMobile = () => window.matchMedia('(max-width: 860px)').matches
+  const closeSidebar = () => (isMobile() ? setOpen(false) : setCollapsed(true))
+  const openSidebar = () => (isMobile() ? setOpen(true) : setCollapsed(false))
   const loc = useLocation()
   const [lastPath, setLastPath] = useState(loc.pathname)
   if (lastPath !== loc.pathname) {
@@ -55,7 +69,7 @@ export default function Layout() {
   ]
 
   return (
-    <div className={`shell${open ? ' open' : ''}`}>
+    <div className={`shell${open ? ' open' : ''}${collapsed ? ' collapsed' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">
@@ -65,6 +79,9 @@ export default function Layout() {
             Sultan Saray
             <small>CRM</small>
           </div>
+          <button className="btn ghost icon sidebar-close" onClick={closeSidebar} title={t.close} aria-label={t.close}>
+            <PanelLeftClose size={18} />
+          </button>
         </div>
         <nav className="nav">
           {links.map(({ to, label, icon: Icon, end }) => (
@@ -73,11 +90,7 @@ export default function Layout() {
               {label}
             </NavLink>
           ))}
-          <div className="sep" />
-          {!DEMO && <a href="/api/docs/" target="_blank" rel="noreferrer">
-            <BookOpen size={18} />
-            {t.navApi}
-          </a>}
+          {!DEMO && user?.role === 'admin' && <div className="sep" />}
           {!DEMO && user?.role === 'admin' && (
             <a href="/admin/" target="_blank" rel="noreferrer">
               <Shield size={18} />
@@ -105,7 +118,7 @@ export default function Layout() {
       <div className="backdrop" onClick={() => setOpen(false)} />
       <div className="main">
         <header className="topbar">
-          <button className="btn ghost icon burger" onClick={() => setOpen(true)} aria-label="menu">
+          <button className="btn ghost icon burger" onClick={openSidebar} aria-label="menu" title="Menu">
             <Menu size={20} />
           </button>
           <div className="grow" />

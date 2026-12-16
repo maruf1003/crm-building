@@ -3,6 +3,8 @@ import type { User } from './types'
 import { demoAdapter } from '../demo/adapter'
 
 export const DEMO = import.meta.env.VITE_DEMO === '1'
+/** Адрес бэкенда (VITE_API_URL), например https://crm-api.example.uz; пусто — тот же домен (прокси Vite / nginx). */
+export const API_URL = String(import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
 if (DEMO) axios.defaults.adapter = demoAdapter
 
 /**
@@ -13,7 +15,7 @@ let accessToken: string | null = null
 let refreshing: Promise<string | null> | null = null
 let onLogout: (() => void) | null = null
 
-export const api = axios.create({ baseURL: '/api', withCredentials: true })
+export const api = axios.create({ baseURL: `${API_URL}/api`, withCredentials: true })
 
 export function setAccessToken(token: string | null) {
   accessToken = token
@@ -35,7 +37,7 @@ export function refreshSession(): Promise<{ access: string; user: User } | null>
 
 async function doRefresh(): Promise<{ access: string; user: User } | null> {
   try {
-    const { data } = await axios.post('/api/auth/refresh/', null, { withCredentials: true })
+    const { data } = await axios.post(`${API_URL}/api/auth/refresh/`, null, { withCredentials: true })
     accessToken = data.access
     return data
   } catch {
