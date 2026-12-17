@@ -9,6 +9,7 @@ import { useI18n } from '../i18n'
 import { date, money } from '../lib/format'
 import { InstBadge, Progress, Spinner } from '../components/ui'
 import { InstallButton, PushToggle } from '../components/AppInstall'
+import { ChangePasswordButton } from '../components/ChangePassword'
 import { LangSwitch, Logo } from '../components/Layout'
 
 const pct = (v: number) => `${Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 })}%`
@@ -169,6 +170,7 @@ export default function MyCabinet() {
         </div>
         <div className="row">
           <LangSwitch />
+          <ChangePasswordButton />
           <button className="btn ghost icon" onClick={logout} title={t.logout} aria-label={t.logout}><LogOut size={18} /></button>
         </div>
       </header>

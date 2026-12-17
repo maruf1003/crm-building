@@ -168,6 +168,14 @@ input, select, textarea {
   border-radius: var(--radius-sm); padding: 9px 12px; width: 100%; min-width: 0; outline: none; transition: border-color 0.15s, box-shadow 0.15s;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--navy); box-shadow: 0 0 0 3px var(--navy-08); }
+.pw-input { position: relative; display: block; }
+.pw-input input { padding-right: 44px; }
+.pw-eye {
+  position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 36px; height: 36px;
+  display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--navy-60); cursor: pointer;
+}
+.pw-eye:hover { background: var(--navy-08); color: var(--navy); }
+.pw-eye:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
 input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--coral); }
 textarea { min-height: 80px; resize: vertical; }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; }

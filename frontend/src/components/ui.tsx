@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { X, Search } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Eye, EyeOff, X, Search } from 'lucide-react'
 import { useI18n } from '../i18n'
 import DotOrb from './DotOrb'
 import type { AptStatus, InstStatus, SaleStatus } from '../api/types'
@@ -23,6 +23,29 @@ export function BootScreen() {
 export function Empty({ children }: { children?: ReactNode }) {
   const { t } = useI18n()
   return <div className="empty">{children ?? t.empty}</div>
+}
+
+/** Поле пароля с «глазком»: показать / скрыть набранное */
+export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const { t } = useI18n()
+  const [shown, setShown] = useState(false)
+  const label = shown ? t.hidePassword : t.showPassword
+  return (
+    <span className="pw-input">
+      <input {...props} type={shown ? 'text' : 'password'} />
+      <button
+        type="button"
+        className="pw-eye"
+        onMouseDown={(e) => e.preventDefault()} // фокус остаётся в поле
+        onClick={() => setShown((v) => !v)}
+        title={label}
+        aria-label={label}
+        aria-pressed={shown}
+      >
+        {shown ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>
+    </span>
+  )
 }
 
 export function Field({ label, hint, error, children, full }: { label: string; hint?: string; error?: string; children: ReactNode; full?: boolean }) {

@@ -41,6 +41,23 @@ const ORB_SPIN = 0.55 // вращение, рад/с
 const ORB_SCAN = 1.9 // скорость меридиана, рад/с
 const ORB_SCAN_W = 0.42 // ширина меридиана, рад
 
+// Зима: снегопад и снег на крышах, кране и земле (декабрь — февраль)
+const SNOW = '236,243,250'
+const SNOW_GROW_SEC = 14 // за сколько снег ложится полностью
+const isWinter = () => [11, 0, 1].includes(new Date().getMonth())
+interface Flake { x: number; y: number; vx: number; vy: number; z: number; ph: number }
+
+/** Точки, на которые ложится снег: верх каждого столбца точек (крыши, уступы) */
+function snowTops(pts: Pt[]): number[] {
+  const top = new Map<number, number>()
+  pts.forEach(([x, y], k) => {
+    const c = Math.round(x * 2)
+    const cur = top.get(c)
+    if (cur === undefined || pts[cur][1] > y) top.set(c, k)
+  })
+  return [...top.values()]
+}
+
 type Kind = 'block' | 'stepped' | 'slant' | 'round' | 'spire' | 'twin' | 'tashkent'
 interface Spec { kind: Kind; h: number }
 
@@ -293,6 +310,12 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
     })
     const N = Math.max(...cycles.map((bs) => bs.reduce((n, b) => n + b.pts.length, B0)))
 
+    // Зима: где лежит снег у крана (стрела, противовес, кабина, земля) и на крышах
+    const winter = isWinter()
+    const craneSnow = crane.flatMap(([x, y], i) =>
+      y === 189 || y === 18 || (y === 27 && (x <= 22 || (x >= 37 && x <= 45))) ? [i] : [])
+    const roofSnow = cycles.map((bs) => bs.map((b) => snowTops(b.pts)))
+
     const s = sim.current
     s.cycle %= cycles.length
     if (reduce) {
@@ -306,6 +329,15 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
     let H = 0
     let mx = -999
     let my = -999
+    let wind = 0 // порыв ветра от движения курсора
+    let snow = reduce ? 1 : 0.3 // сколько снега лежит, 0..1
+    const flakes: Flake[] = []
+    const fillFlakes = () => {
+      const n = winter ? Math.round(Math.min(170, Math.max(45, (W * H) / 5200))) : 0
+      while (flakes.length < n)
+        flakes.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, z: 0.25 + Math.random() * 0.75, ph: Math.random() * 6.3 })
+      flakes.length = n
+    }
 
     const resize = () => {
       const r = cv.getBoundingClientRect()
@@ -315,6 +347,7 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
       cv.width = Math.max(1, Math.round(W * d))
       cv.height = Math.max(1, Math.round(H * d))
       ctx.setTransform(d, 0, 0, d, 0, 0)
+      fillFlakes()
     }
     resize()
 
@@ -339,7 +372,9 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
 
     const onMove = (e: PointerEvent) => {
       const r = cv.getBoundingClientRect()
-      mx = e.clientX - r.left
+      const x = e.clientX - r.left
+      if (mx > -999) wind = Math.max(-3, Math.min(3, wind + (x - mx) * 0.02))
+      mx = x
       my = e.clientY - r.top
     }
     const onLeave = () => {
@@ -581,11 +616,97 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
         q.x += q.vx
         q.y += q.vy
       }
+      if (winter && !reduce) stepSnow()
+    }
+
+    /** Снегопад: падают с качанием, ветер от курсора, разлетаются от курсора и от ввода */
+    const stepSnow = () => {
+      snow = Math.min(1, snow + FRAME / SNOW_GROW_SEC)
+      wind *= 0.985
+      const slow = s.state === 'loading' ? 0.4 : 1
+      const breeze = 0.25 * Math.sin(s.t * 0.23)
+      for (const f of flakes) {
+        const fall = (0.25 + 0.85 * f.z) * slow
+        const sway = Math.sin(s.t * (0.9 + f.z) + f.ph) * 0.35
+        f.vx += ((wind + breeze) * f.z + sway - f.vx) * 0.04
+        f.vy += (fall - f.vy) * 0.05
+        const dx = f.x - mx
+        const dy = f.y - my
+        const d2 = dx * dx + dy * dy
+        if (d2 < 4900) {
+          const k = ((4900 - d2) / 4900) * 0.9
+          const d = Math.sqrt(d2) || 1
+          f.vx += (dx / d) * k
+          f.vy += (dy / d) * k
+        }
+        if (s.kick > 0.05) {
+          f.vx += (Math.random() - 0.5) * s.kick * 1.5
+          f.vy += (Math.random() - 0.6) * s.kick * 1.5
+        }
+        f.x += f.vx
+        f.y += f.vy
+        if (f.y > H + 6) {
+          f.y = -6
+          f.x = Math.random() * W
+        } else if (f.y < -40) f.y = H
+        if (f.x < -10) f.x = W + 10
+        else if (f.x > W + 10) f.x = -10
+      }
+    }
+
+    const drawFlakes = (near: boolean) => {
+      for (const f of flakes) {
+        if (f.z > 0.6 !== near) continue
+        ctx.fillStyle = `rgba(${SNOW},${(0.2 + 0.6 * f.z) * (s.state === 'password' ? 0.6 : 1)})`
+        ctx.beginPath()
+        ctx.arc(f.x, f.y, 0.5 + 1.7 * f.z, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+
+    /** Снег на крышах и стреле крана (мягкие комочки) и сугробы на земле (точечный холм) */
+    const drawSnowCover = () => {
+      if (s.state === 'loading' || snow < 0.02) return
+      const { sc, ox, oy } = layout()
+      const rx = Math.max(1.6, sc * 1.25)
+      const ry = Math.max(0.9, sc * 0.6)
+      const lift = STEP * sc * 0.32
+      const cap = (i: number) => {
+        const q = P[i]
+        const a = q.a * snow * 0.6
+        if (a < 0.02) return
+        ctx.fillStyle = `rgba(${SNOW},${a})`
+        ctx.beginPath()
+        ctx.ellipse(q.x, q.y - lift, rx, ry, 0, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      for (const i of craneSnow) if (crane[i][1] !== 189) cap(i)
+
+      // Сугробы: поверхность волнами, под ней редкие точки снега
+      const groundA = Math.min(1, P[craneSnow[0]]?.a ?? 1) * snow
+      const y0 = oy + 189 * sc
+      const dot = Math.max(1.2, sc * 0.8)
+      for (let x = ox + 2 * sc; x <= ox + 238 * sc; x += Math.max(2.4, sc * 1.6)) {
+        const bx = (x - ox) / sc
+        const d = snow * sc * (1.4 + 1.8 * (0.5 + 0.5 * Math.sin(bx * 0.09)) + 1.6 * (0.5 + 0.5 * Math.sin(bx * 0.031 + 1.7)))
+        ctx.fillStyle = `rgba(${SNOW},${0.7 * groundA})`
+        ctx.fillRect(x - dot / 2, y0 - d - dot / 2, dot, dot)
+        ctx.fillStyle = `rgba(${SNOW},${0.22 * groundA})`
+        for (let y = y0 - d + dot * 2.2; y < y0 + dot; y += dot * 2.2) ctx.fillRect(x - dot / 2, y, dot * 0.8, dot * 0.8)
+      }
+
+      if (s.phase === 'clear') return
+      const bs = cycles[s.cycle]
+      bs.forEach((b, j) => {
+        const built = j < s.bi ? b.pts.length : j === s.bi ? Math.floor(s.prog * b.pts.length) : 0
+        for (const k of roofSnow[s.cycle][j]) if (k < built) cap(b.off + k)
+      })
     }
 
     const draw = () => {
       ctx.clearRect(0, 0, W, H)
       const { sc, oy } = layout()
+      if (winter) drawFlakes(false)
       const el = s.t - s.stateStart
       const st = s.state
 
@@ -625,6 +746,10 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
 
         ctx.fillStyle = `rgba(${col},${a * q.a})`
         ctx.fillRect(q.x - r / 2, q.y - r / 2, r, r)
+      }
+      if (winter) {
+        drawSnowCover()
+        drawFlakes(true)
       }
     }
 

@@ -9,6 +9,7 @@ import { useI18n } from '../i18n'
 import type { Lang } from '../i18n/dict'
 import { DEMO } from '../api/client'
 import { InstallButton } from './AppInstall'
+import { ChangePasswordButton } from './ChangePassword'
 import { Spinner } from './ui'
 
 export function LangSwitch() {
@@ -108,6 +109,7 @@ export default function Layout() {
                 {user?.role === 'admin' ? t.roleAdmin : t.roleSeller}
               </div>
             </div>
+            <ChangePasswordButton style={{ color: 'inherit' }} />
             <button className="btn ghost icon" style={{ color: 'inherit' }} onClick={logout} title={t.logout}>
               <LogOut size={18} />
             </button>

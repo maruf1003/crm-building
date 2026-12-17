@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
 import { errorText } from '../api/client'
-import { Field } from '../components/ui'
+import { Field, PasswordInput } from '../components/ui'
 import { LangSwitch, Logo } from '../components/Layout'
 import { InstallButton } from '../components/AppInstall'
 import LoginOrb, { type OrbState } from '../components/LoginOrb'
@@ -86,8 +86,7 @@ export default function Login() {
             />
           </Field>
           <Field label={t.password}>
-            <input
-              type="password"
+            <PasswordInput
               value={password}
               onChange={(e) => {
                 setP(e.target.value)

@@ -8,11 +8,12 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import User
 from .permissions import IsSellerOrReadOnly
-from .serializers import LoginSerializer, MeSerializer, TokenSerializer, UserShortSerializer
+from .serializers import LoginSerializer, MeSerializer, PasswordChangeSerializer, TokenSerializer, UserShortSerializer
 
 
 def _set_refresh_cookie(response, refresh: str):
@@ -90,6 +91,27 @@ class LogoutView(APIView):
                 pass
         response = Response(status=status.HTTP_204_NO_CONTENT)
         _clear_refresh_cookie(response)
+        return response
+
+
+class PasswordChangeView(APIView):
+    """Смена своего пароля: сотрудник или клиент. Остальные устройства выходят из аккаунта."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    @extend_schema(request=PasswordChangeSerializer, responses={204: None}, tags=["auth"], summary="Сменить пароль")
+    def post(self, request):
+        ser = PasswordChangeSerializer(data=request.data, context={"request": request})
+        ser.is_valid(raise_exception=True)
+        user = request.user
+        user.set_password(ser.validated_data["new_password"])
+        user.save(update_fields=["password"])
+        for token in OutstandingToken.objects.filter(user=user):
+            BlacklistedToken.objects.get_or_create(token=token)
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        _set_refresh_cookie(response, str(RefreshToken.for_user(user)))  # это устройство остаётся в системе
         return response
 
 
