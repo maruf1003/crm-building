@@ -25,6 +25,11 @@ Thumbs.db
 *.log
 backend/db.sqlite3
 
-# Миграции Django не храним в git: перед migrate запускайте makemigrations
-backend/*/migrations/*
-!backend/*/migrations/__init__.py
+# Миграции Django храним в git: makemigrations — только локально, на сервере только migrate
+
+# Бэкапы базы, которые делает deploy.sh
+backups/
+
+# SSH-ключи деплоя — никогда не коммитить
+crm_deploy
+crm_deploy.pub

@@ -1,0 +1,36 @@
+name: Deploy
+
+# Запускается после успешного CI на main (или вручную: Actions → Deploy → Run workflow).
+# На сервере: git pull + deploy.sh. Миграции не применяются: если они есть, деплой
+# остановится с ошибкой, а сайт останется на прежней версии (см. DEPLOY.md).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          command_timeout: 30m
+          script: |
+            set -e
+            # Ровно эти две команды разрешены без пароля в /etc/sudoers.d/crm-deploy (см. DEPLOY.md)
+            SUDO=""; [ "$(id -u)" = 0 ] || SUDO="sudo -n"
+            $SUDO /usr/bin/git -C /opt/crm-building pull --ff-only
+            $SUDO /usr/bin/bash /opt/crm-building/deploy.sh

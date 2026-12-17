@@ -39,12 +39,15 @@ Swagger (drf-spectacular) · Django-админка Jazzmin · 3D через `<mo
 ## Быстрый запуск (Docker)
 
 ```bash
-cp .env.example .env          # задайте DJANGO_SECRET_KEY и POSTGRES_PASSWORD
-docker compose up -d --build
-docker compose exec backend python manage.py createsuperuser
+cp .env.example backend/.env  # задайте DJANGO_SECRET_KEY и POSTGRES_PASSWORD
+docker compose --env-file backend/.env up -d --build
+docker compose --env-file backend/.env exec backend python manage.py migrate
+docker compose --env-file backend/.env exec backend python manage.py createsuperuser
 # по желанию демо-данные (пользователи admin / seller / seller2):
-docker compose exec backend python manage.py seed_demo --password "СвойПароль123"
+docker compose --env-file backend/.env exec backend python manage.py seed_demo --password "СвойПароль123"
 ```
+
+Миграции при старте контейнера не применяются — их запускают вручную. Сервер и CI/CD: [DEPLOY.md](DEPLOY.md).
 
 Откройте http://localhost:8080. Swagger: `/api/docs/`, ReDoc: `/api/redoc/`, админка: `/admin/`.
 
@@ -55,8 +58,7 @@ docker compose exec backend python manage.py seed_demo --password "СвойПа�
 cd backend
 python -m venv .venv && .venv/bin/pip install -r requirements.txt   # Windows: .venv\Scripts\pip
 echo DJANGO_DEBUG=1 > ../.env                                        # + POSTGRES_* при необходимости
-python manage.py makemigrations accounts crm
-python manage.py migrate
+python manage.py migrate        # миграции лежат в git
 python manage.py seed_demo
 python manage.py runserver
 
@@ -68,7 +70,10 @@ npm run dev        # http://localhost:5173, /api проксируется на :
 
 Без PostgreSQL для быстрого демо можно задать `USE_SQLITE=1` (база в `backend/db.sqlite3`).
 
-Тесты: `cd backend && python manage.py test crm`.
+Изменили модели — создайте миграцию и закоммитьте её вместе с кодом:
+`python manage.py makemigrations accounts crm`. CI не пропустит изменения моделей без миграции.
+
+Тесты: `cd backend && python manage.py test`.
 
 ## 3D-модели
 

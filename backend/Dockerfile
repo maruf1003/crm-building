@@ -7,4 +7,5 @@ COPY . .
 RUN useradd -m app && mkdir -p /app/media /app/staticfiles && chown -R app /app
 USER app
 EXPOSE 8000
-CMD ["sh", "-c", "python manage.py makemigrations accounts crm --noinput && python manage.py migrate --noinput && python manage.py collectstatic --noinput && gunicorn config.wsgi:application -b 0.0.0.0:8000 -w 3 --timeout 120"]
+# Миграции не применяются при старте: их запускают вручную (см. DEPLOY.md)
+CMD ["sh", "-c", "python manage.py collectstatic --noinput && gunicorn config.wsgi:application -b 0.0.0.0:8000 -w 3 --timeout 120"]
