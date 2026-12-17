@@ -188,6 +188,15 @@ export function ApartmentCard({ apartment: a, block, onClose }: { apartment: Apa
     },
     onError: (e) => toast(errorText(e), true),
   })
+  const del = useMutation({
+    mutationFn: () => api.delete(`/apartments/${a.id}/`),
+    onSuccess: () => {
+      invalidate()
+      toast(t.deleted)
+      onClose()
+    },
+    onError: (e) => toast(errorText(e), true),
+  })
   if (mode === 'edit') return <ApartmentForm block={block} apartment={a} onClose={onClose} />
   return (
     <Modal
@@ -196,6 +205,10 @@ export function ApartmentCard({ apartment: a, block, onClose }: { apartment: Apa
       footer={
         canWrite && (
           <>
+            {a.status !== 'sold' && !a.active_sale && (
+              <button className="btn ghost icon" title={t.delete} aria-label={t.delete} disabled={del.isPending}
+                onClick={() => confirm(t.deleteApartmentQ(a.number)) && del.mutate()}><Trash2 size={16} /></button>
+            )}
             <button className="btn" onClick={() => setMode('edit')}>{t.edit}</button>
             {a.status === 'free' && mode === 'view' && <button className="btn" onClick={() => setMode('reserve')}>{t.reserve}</button>}
             {a.status === 'reserved' && <button className="btn" onClick={() => act.mutate('unreserve')}>{t.unreserve}</button>}

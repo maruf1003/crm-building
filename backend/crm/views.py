@@ -118,10 +118,10 @@ class ApartmentViewSet(AuditMixin, viewsets.ModelViewSet):
         return qs
 
     def perform_destroy(self, instance):
-        if instance.sales.exists():
+        if instance.sales.exists() or instance.extra_sales.exists():
             from rest_framework.exceptions import ValidationError
 
-            raise ValidationError({"detail": "По квартире есть продажи — удалить нельзя."})
+            raise ValidationError({"detail": "По квартире есть продажи (в т.ч. отменённые) — удалить нельзя."})
         super().perform_destroy(instance)
 
     @extend_schema(tags=["apartments"], request=ApartmentBulkCreateSerializer, responses=ApartmentSerializer(many=True),
