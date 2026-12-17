@@ -132,6 +132,54 @@ git checkout <коммит>  &&  bash deploy.sh     # старый код на �
 
 Когда исправление будет в `main`, вернитесь на ветку: `git checkout main && git pull`, затем запустите Deploy.
 
+## Бэкап в Telegram (раз в неделю)
+
+`backup.sh` делает дамп базы, шифрует его паролем и присылает файлом в Telegram.
+Копии также хранятся на сервере в `/opt/backups` (60 дней). Если бэкап не удался, бот пришлёт сообщение об ошибке.
+
+### Настройка (один раз)
+
+1. В Telegram откройте **@BotFather** → `/newbot` → придумайте имя. Он выдаст **токен** вида `123456:ABC…`.
+2. Откройте своего нового бота и нажмите **Start**, иначе бот не сможет вам писать.
+3. Узнайте свой chat id: откройте в браузере `https://api.telegram.org/bot<ТОКЕН>/getUpdates` и найдите
+   `"chat":{"id":123456789` — это число и есть chat id.
+4. На сервере под root:
+   ```bash
+   cd /opt/crm-building
+   nano .env.backup
+   ```
+   ```
+   TELEGRAM_BOT_TOKEN=<токен>
+   TELEGRAM_CHAT_ID=<chat id>
+   BACKUP_PASSWORD=<длинный пароль — запишите его в надёжное место>
+   ```
+   ```bash
+   chmod 600 .env.backup
+   bash backup.sh            # проверка: файл должен прийти в Telegram
+   ```
+5. Расписание: `crontab -e` и строка (воскресенье, 03:00 по времени сервера, узнать — `date`):
+   ```
+   0 3 * * 0 /usr/bin/bash /opt/crm-building/backup.sh >> /var/log/crm-backup.log 2>&1
+   ```
+
+Без `BACKUP_PASSWORD` бэкап уйдёт незашифрованным: в нём данные клиентов, лучше так не делать.
+Пароль потеряете — расшифровать бэкапы будет нельзя.
+
+### Восстановление из файла из Telegram
+
+```bash
+# 1. расшифровать (на сервере или любом Linux/Git Bash с openssl)
+openssl enc -d -aes-256-cbc -pbkdf2 -in crm-2026-12-20_03-00.dump.enc -out crm.dump
+# 2. залить в базу (сайт на это время остановлен)
+cd /opt/crm-building
+dc() { docker compose --env-file backend/.env "$@"; }
+dc stop backend
+dc exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < crm.dump
+dc start backend
+```
+
+Загруженные файлы (фото, 3D, документы) в бэкап базы не входят — они в Docker-томе `media`.
+
 ## Полезные команды на сервере
 
 ```bash
