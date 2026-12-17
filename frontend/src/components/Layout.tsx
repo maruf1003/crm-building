@@ -9,6 +9,7 @@ import { useI18n } from '../i18n'
 import type { Lang } from '../i18n/dict'
 import { DEMO } from '../api/client'
 import { InstallButton } from './AppInstall'
+import { Spinner } from './ui'
 
 export function LangSwitch() {
   const { lang, setLang } = useI18n()
@@ -126,7 +127,7 @@ export default function Layout() {
           {!canWrite && <span className="badge coral">{t.readOnly}</span>}
         </header>
         <main className="content">
-          <Suspense fallback={<div className="spinner" />}>
+          <Suspense fallback={<Spinner />}>
             <Outlet />
           </Suspense>
         </main>

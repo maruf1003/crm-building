@@ -312,3 +312,14 @@ export interface MyNotification {
   created_at: string
   read: boolean
 }
+
+export interface AuditEntry {
+  id: number
+  user: User | null
+  action: string
+  model: string
+  object_id: string
+  object_repr: string
+  details: Record<string, string>
+  created_at: string
+}

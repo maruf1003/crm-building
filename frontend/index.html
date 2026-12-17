@@ -12,9 +12,17 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Sultan Saray" />
     <title>Sultan Saray CRM</title>
+    <style>
+      /* Экран первой загрузки. Стили здесь, а не в index.css: нужны до загрузки основного JS */
+      .dot-orb { display: block; margin: 40px auto; }
+      .boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; background: #f4f6f8; color: rgb(27 42 65 / 0.6); font: 600 0.95rem system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      .boot .dot-orb { width: 72px; height: 72px; margin: 0 0 14px; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Экран первой загрузки: React заменит его, когда запустится -->
+    <div id="root"><div class="boot" role="status" aria-label="Загрузка"><canvas class="dot-orb" id="boot-orb"></canvas>Sultan Saray</div></div>
+    <script src="/dot-orb.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -206,7 +206,7 @@ export function ApartmentCard({ apartment: a, block, onClose }: { apartment: Apa
         canWrite && (
           <>
             {a.status !== 'sold' && !a.active_sale && (
-              <button className="btn ghost icon" title={t.delete} aria-label={t.delete} disabled={del.isPending}
+              <button className="btn ghost icon modal-delete" title={t.delete} aria-label={t.delete} disabled={del.isPending}
                 onClick={() => confirm(t.deleteApartmentQ(a.number)) && del.mutate()}><Trash2 size={16} /></button>
             )}
             <button className="btn" onClick={() => setMode('edit')}>{t.edit}</button>

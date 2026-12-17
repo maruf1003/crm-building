@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth/AuthContext'
 import Layout from './components/Layout'
-import { Spinner } from './components/ui'
+import { BootScreen, Spinner } from './components/ui'
 import Login from './pages/Login'
 import Projects from './pages/Projects'
 import ProjectDetail from './pages/ProjectDetail'
@@ -23,7 +23,7 @@ const MyCabinet = lazy(() => import('./pages/MyCabinet'))
 
 function Private({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth()
-  if (!ready) return <Spinner />
+  if (!ready) return <BootScreen />
   return user ? <Suspense fallback={<Spinner />}>{children}</Suspense> : <Navigate to="/login" replace />
 }
 

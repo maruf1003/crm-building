@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Ban, FileText, Pencil, Plus, Printer, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { api, errorText } from '../api/client'
-import type { DocumentFile, PayKind, PayMethod, Payment, SaleDetail as Sale, ScheduleRow } from '../api/types'
+import type { AuditEntry, DocumentFile, PayKind, PayMethod, Payment, SaleDetail as Sale, ScheduleRow } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
 import { useOne } from '../lib/hooks'
@@ -189,6 +189,52 @@ function Documents({ sale }: { sale: Sale }) {
   )
 }
 
+function History({ sale }: { sale: Sale }) {
+  const { t, tr } = useI18n()
+  // Ключ начинается с ключа продажи: любое действие на странице обновляет и историю
+  const q = useQuery({
+    queryKey: [`/sales/${sale.id}/`, 'history'],
+    queryFn: async () => (await api.get<AuditEntry[]>(`/sales/${sale.id}/history/`)).data,
+  })
+  const details = (e: AuditEntry) => {
+    const d = e.details
+    if (e.model === 'Sale' && e.action === 'create') return d.total ? `${t.totalToPay}: ${money(d.total)}` : ''
+    if (e.model === 'Sale' && e.action === 'payment') return [money(d.amount), d.kind && tr('pk', d.kind)].filter(Boolean).join(' · ')
+    if (e.action === 'regenerate_schedule') return d.months ? t.monthsN(d.months) : ''
+    if (e.model === 'Payment') return [e.object_repr.split(' · ')[0], d.reason].filter(Boolean).join(' · ')
+    if (e.model === 'Document') return [d.doc_type && tr('dt', d.doc_type), e.object_repr].filter(Boolean).join(' · ')
+    return d.reason ?? ''
+  }
+  const when = (iso: string) => {
+    const dt = new Date(iso)
+    return `${date(dt.toLocaleDateString('sv-SE'))} ${dt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+  }
+  return (
+    <div className="card">
+      <div className="card-head"><h2>{t.history}</h2></div>
+      {q.isLoading ? <Spinner /> : !q.data?.length ? <Empty /> : (
+        <div className="table-wrap">
+          <table className="history">
+            <thead><tr><th>{t.when}</th><th>{t.who}</th><th>{t.action}</th></tr></thead>
+            <tbody>
+              {q.data.map((e) => (
+                <tr key={e.id}>
+                  <td className="nowrap small muted">{when(e.created_at)}</td>
+                  <td className="strong">{e.user?.full_name || '—'}</td>
+                  <td>
+                    {tr('h', `${e.model.toLowerCase()}_${e.action}`)}
+                    {details(e) && <div className="small muted">{details(e)}</div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function SaleDetail() {
   const { id } = useParams()
   const { t, tr } = useI18n()
@@ -346,6 +392,8 @@ export default function SaleDetail() {
       </div>
 
       <Documents sale={s} />
+
+      <History sale={s} />
 
       {modal === 'pay' && <PaymentModal sale={s} onClose={() => setModal(null)} />}
       {modal === 'schedule' && <ScheduleModal sale={s} onClose={() => setModal(null)} />}

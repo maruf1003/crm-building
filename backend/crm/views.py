@@ -292,6 +292,22 @@ class SaleViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
         services.cancel_sale(sale, request.user, ser.validated_data["reason"])
         return self._detail(sale)
 
+    @extend_schema(tags=["sales"], responses=AuditLogSerializer(many=True),
+                   summary="История продажи: кто оформил, принимал платежи, менял график, загружал документы")
+    @action(detail=True, methods=["get"])
+    def history(self, request, pk=None):
+        sale = self.get_object()
+        sid = str(sale.pk)
+        payments = [str(i) for i in sale.payments.values_list("pk", flat=True)]
+        documents = [str(i) for i in sale.documents.values_list("pk", flat=True)]
+        logs = AuditLog.objects.filter(
+            Q(model="Sale", object_id=sid)
+            | Q(model="Payment", object_id__in=payments)
+            | Q(model="Document", object_id__in=documents)
+            | Q(model="Document", details__sale=sid)
+        ).select_related("user").order_by("-created_at", "-id")[:300]
+        return Response(AuditLogSerializer(logs, many=True).data)
+
     @extend_schema(tags=["sales"], request=SchedulePreviewSerializer, responses=ScheduleRowSerializer(many=True),
                    summary="Предпросмотр графика до оформления")
     @action(detail=False, methods=["post"], url_path="preview-schedule")
@@ -368,6 +384,15 @@ class DocumentViewSet(AuditMixin, mixins.ListModelMixin, mixins.RetrieveModelMix
 
     def get_queryset(self):
         return Document.objects.select_related("sale__client", "uploaded_by")
+
+    # В журнал пишем и продажу: так удалённый документ остаётся в истории договора
+    def perform_create(self, serializer):
+        doc = serializer.save(uploaded_by=self.request.user)
+        services.log(self.request.user, "create", doc, sale=doc.sale_id, doc_type=doc.doc_type)
+
+    def perform_destroy(self, instance):
+        services.log(self.request.user, "delete", instance, sale=instance.sale_id, doc_type=instance.doc_type)
+        instance.delete()
 
 
 @extend_schema_view(list=extend_schema(tags=["audit"], summary="Журнал действий"), retrieve=extend_schema(tags=["audit"]))

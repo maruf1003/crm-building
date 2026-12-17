@@ -92,7 +92,7 @@ export default function Sales() {
                   {data.results.map((s) => (
                     <tr key={s.id} className={`click${s.overdue_total > 0 && s.status === 'active' ? ' overdue' : ''}${s.status === 'cancelled' ? ' cancelled' : ''}`} onClick={() => nav(`/sales/${s.id}`)}>
                       <td><div className="strong nowrap">№{s.contract_number}</div><div className="small muted">{date(s.contract_date)} · {tr('pt', s.payment_type)}</div></td>
-                      <td><div className="strong">{s.client.full_name}</div><div className="small muted nowrap">{s.client.phone}</div></td>
+                      <td><div className="strong">{s.client.full_name}</div><div className="small muted nowrap">{s.client.phone}</div><div className="small muted show-sm">{t.seller}: {s.seller.full_name}</div></td>
                       <td className="nowrap">{aptsShort(s)}<div className="small muted">{s.extra_apartments?.length ? t.apartmentsN(s.extra_apartments.length + 1) : t.roomsN(s.apartment.rooms)} · {s.total_area} m²</div></td>
                       <td className="hide-sm small">{s.seller.full_name}</td>
                       <td className="num">{money(s.total_amount)}</td>

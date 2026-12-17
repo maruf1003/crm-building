@@ -1,10 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { X, Search } from 'lucide-react'
 import { useI18n } from '../i18n'
+import DotOrb from './DotOrb'
 import type { AptStatus, InstStatus, SaleStatus } from '../api/types'
 
 export function Spinner() {
-  return <div className="spinner" />
+  const { t } = useI18n()
+  return <DotOrb size={48} label={t.loading} />
+}
+
+/** Полноэкранная загрузка — та же, что в index.html до запуска JS (стили .boot там же) */
+export function BootScreen() {
+  const { t } = useI18n()
+  return (
+    <div className="boot">
+      <DotOrb size={72} label={t.loading} />
+      Sultan Saray
+    </div>
+  )
 }
 
 export function Empty({ children }: { children?: ReactNode }) {

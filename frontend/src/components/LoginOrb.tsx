@@ -5,7 +5,7 @@ export type OrbState = 'idle' | 'login' | 'password' | 'loading' | 'error' | 'su
 interface Props {
   /** Текущее состояние формы входа */
   state: OrbState
-  /** Длина введённого логина: каждый раз, когда length % 3 === 1, здание перестраивается */
+  /** Длина введённого логина: каждый новый символ ускоряет стройку */
   typedLength: number
   /** Счётчик нажатий (увеличивается на каждый ввод в любом поле): даёт «встряску» */
   pulse: number
@@ -13,17 +13,52 @@ interface Props {
 
 type Pt = [number, number]
 type C2D = CanvasRenderingContext2D
-interface Particle { x: number; y: number; vx: number; vy: number; s: number }
+interface Particle { x: number; y: number; vx: number; vy: number; s: number; a: number }
 
-// ---- Константы (не менять) ----
-const SW = 240 // ширина «чертежа» формы
-const SH = 200 // высота «чертежа» формы
-const STEP = 6 // шаг сетки сэмплирования (меньше = больше точек)
+// ---- Константы ----
+const SW = 240 // ширина «чертежа» сцены
+const SH = 200 // высота «чертежа» сцены
+const G = 186 // уровень земли
+const STEP = 5 // шаг сетки сэмплирования зданий
 const LIGHT = '244,246,248'
 const CORAL = '228,87,46'
-const IDLE_SWITCH_SEC = 4
-const PALACE = 4 // индекс дворца, собирается при успешном входе
 const FRAME = 1 / 60 // фиксированный шаг физики (одинаковая скорость на 60/120/144 Гц)
+
+const JIB_Y = 24 // низ стрелы крана
+const PARK_X = 70 // куда отъезжает тележка, когда стройка закончена
+const PARK_Y = 42
+const CABLE = 40 // точек на тележку, трос и крюк
+const LOAD = 12 // точек в «грузе» на крюке
+const HOLD_SEC = 3 // сколько стоит готовый квартал
+const CLEAR_SEC = 1.2 // сколько он «рассыпается»
+const TYPE_BOOST = 0.07 // насколько символ логина продвигает стройку
+
+// Шар загрузки (тот же стиль, что public/dot-orb.js)
+const GOLDEN = Math.PI * (3 - Math.sqrt(5))
+const TILT_C = Math.cos(0.38) // наклон оси шара
+const TILT_S = Math.sin(0.38)
+const ORB_SPIN = 0.55 // вращение, рад/с
+const ORB_SCAN = 1.9 // скорость меридиана, рад/с
+const ORB_SCAN_W = 0.42 // ширина меридиана, рад
+
+type Kind = 'block' | 'stepped' | 'slant' | 'round' | 'spire' | 'twin' | 'tashkent'
+interface Spec { kind: Kind; h: number }
+
+// Три участка под стрелой крана
+const SLOTS = [
+  { x: 50, w: 44 },
+  { x: 108, w: 50 },
+  { x: 174, w: 48 },
+]
+
+// Циклы застройки: формы зданий меняются, Ташкентская телебашня есть в каждом цикле
+const CYCLES: Spec[][] = [
+  [{ kind: 'block', h: 96 }, { kind: 'tashkent', h: 142 }, { kind: 'stepped', h: 122 }],
+  [{ kind: 'tashkent', h: 142 }, { kind: 'round', h: 112 }, { kind: 'slant', h: 128 }],
+  [{ kind: 'twin', h: 118 }, { kind: 'spire', h: 134 }, { kind: 'tashkent', h: 142 }],
+  [{ kind: 'slant', h: 104 }, { kind: 'tashkent', h: 142 }, { kind: 'round', h: 126 }],
+  [{ kind: 'stepped', h: 116 }, { kind: 'twin', h: 100 }, { kind: 'tashkent', h: 142 }],
+]
 
 function cut(c: C2D, fn: () => void) {
   c.globalCompositeOperation = 'destination-out'
@@ -35,136 +70,189 @@ function grid(c: C2D, x0: number, y0: number, x1: number, y1: number, w: number,
   for (let y = y0; y + h <= y1; y += h + gy) for (let x = x0; x + w <= x1; x += w + gx) c.fillRect(x, y, w, h)
 }
 
-// ---- Формы зданий в координатах 240×200 (земля на y=186..190) ----
-const SHAPES: { name: string; draw: (c: C2D) => void }[] = [
-  {
-    name: 'Многоэтажка',
-    draw: (c) => {
-      c.fillRect(92, 34, 56, 156)
-      c.fillRect(117, 10, 6, 26)
-      c.fillRect(30, 186, 180, 4)
-      cut(c, () => grid(c, 99, 44, 142, 180, 9, 8, 6, 7))
-    },
-  },
-  {
-    name: 'Жилой комплекс',
-    draw: (c) => {
-      c.fillRect(26, 104, 52, 86)
-      c.fillRect(90, 48, 62, 142)
-      c.fillRect(164, 82, 52, 108)
-      c.fillRect(16, 186, 210, 4)
-      cut(c, () => {
-        grid(c, 32, 112, 74, 180, 8, 7, 6, 7)
-        grid(c, 97, 56, 148, 180, 8, 7, 6, 7)
-        grid(c, 170, 90, 212, 180, 8, 7, 6, 7)
-      })
-    },
-  },
-  {
-    name: 'Частный дом',
-    draw: (c) => {
+/** Окна 6×6 — дырки в облаке точек */
+function windows(c: C2D, x0: number, y0: number, x1: number, y1: number) {
+  cut(c, () => grid(c, x0, y0, x1, y1, 6, 6, 5, 5))
+}
+
+/** Рисует здание на участке (x, w) высотой h. Возвращает проверку «точка — акцент» (если есть). */
+function drawBuilding(c: C2D, kind: Kind, x: number, w: number, h: number): ((px: number, py: number) => boolean) | null {
+  const top = G - h
+  switch (kind) {
+    case 'block': {
+      c.fillRect(x, top, w, h)
+      c.fillRect(x + w / 2 - 8, top - 6, 16, 6)
+      windows(c, x + 5, top + 6, x + w - 4, G - 3)
+      return null
+    }
+    case 'stepped': {
+      const h1 = h * 0.5
+      const h2 = h * 0.8
+      c.fillRect(x, G - h1, w, h1)
+      c.fillRect(x + 6, G - h2, w - 12, h2 - h1 + 1)
+      c.fillRect(x + 12, top + 10, w - 24, h - h2 - 9)
+      c.fillRect(x + w / 2 - 2.5, top, 5, 12)
+      windows(c, x + 5, G - h1 + 6, x + w - 4, G - 3)
+      windows(c, x + 11, G - h2 + 6, x + w - 10, G - h1 - 3)
+      return null
+    }
+    case 'slant': {
       c.beginPath()
-      c.moveTo(44, 110)
-      c.lineTo(120, 46)
-      c.lineTo(196, 110)
+      c.moveTo(x, G)
+      c.lineTo(x, top + h * 0.24)
+      c.lineTo(x + w, top)
+      c.lineTo(x + w, G)
       c.fill()
-      c.fillRect(60, 108, 120, 82)
-      c.fillRect(150, 54, 14, 34)
-      c.fillRect(30, 186, 180, 4)
+      windows(c, x + 5, top + h * 0.24 + 8, x + w - 4, G - 3)
+      return null
+    }
+    case 'round': {
+      const r = w / 2
+      c.fillRect(x, top + r, w, h - r)
+      c.beginPath()
+      c.arc(x + r, top + r, r, Math.PI, 0)
+      c.fill()
+      windows(c, x + 5, top + r + 6, x + w - 4, G - 3)
       cut(c, () => {
-        c.fillRect(108, 140, 24, 48)
-        c.fillRect(72, 124, 24, 22)
-        c.fillRect(144, 124, 24, 22)
         c.beginPath()
-        c.arc(120, 88, 9, 0, Math.PI * 2)
+        c.arc(x + r, top + r + 2, r * 0.45, Math.PI, 0)
         c.fill()
       })
-    },
-  },
-  {
-    name: 'Стройка с краном',
-    draw: (c) => {
-      c.fillRect(64, 26, 12, 164)
-      c.fillRect(30, 24, 190, 8)
-      c.fillRect(36, 32, 22, 14)
-      c.lineWidth = 3
+      return null
+    }
+    case 'spire': {
+      const body = h * 0.74
+      c.fillRect(x + 3, G - body, w - 6, body)
       c.beginPath()
-      c.moveTo(70, 10)
-      c.lineTo(30, 26)
-      c.moveTo(70, 10)
-      c.lineTo(210, 26)
+      c.moveTo(x + 3, G - body)
+      c.lineTo(x + w / 2, top + 12)
+      c.lineTo(x + w - 3, G - body)
+      c.fill()
+      c.fillRect(x + w / 2 - 2.5, top, 5, 16)
+      windows(c, x + 8, G - body + 6, x + w - 7, G - 3)
+      return null
+    }
+    case 'twin': {
+      const tw = Math.round(w * 0.38)
+      c.fillRect(x, top + 14, tw, h - 14)
+      c.fillRect(x + w - tw, top, tw, h)
+      c.fillRect(x + tw, G - h * 0.62, w - 2 * tw, 8)
+      windows(c, x + 4, top + 20, x + tw - 3, G - 3)
+      windows(c, x + w - tw + 4, top + 6, x + w - 3, G - 3)
+      return null
+    }
+    case 'tashkent': {
+      // Ташкентская телебашня: три расставленные опоры, сужающийся ствол,
+      // «капсула» смотровой площадки на ~0.6 высоты и антенна.
+      const cx = x + w / 2
+      const legTop = G - h * 0.2
+      const shaftTop = G - h * 0.82
+      const podY = G - h * 0.6
+      c.lineWidth = 6
+      c.beginPath()
+      c.moveTo(x + 3, G)
+      c.lineTo(cx - 2, legTop)
+      c.moveTo(x + w - 3, G)
+      c.lineTo(cx + 2, legTop)
       c.stroke()
-      c.fillRect(68, 8, 4, 18)
-      c.fillRect(178, 32, 2, 58)
-      c.fillRect(170, 90, 18, 10)
-      c.fillRect(112, 128, 92, 62)
-      c.fillRect(20, 186, 210, 4)
-      cut(c, () => {
-        for (let y = 30; y < 186; y += 12) c.fillRect(67, y, 6, 6)
-        grid(c, 119, 136, 200, 184, 9, 8, 7, 8)
-      })
-    },
-  },
-  {
-    name: 'Дворец с куполом',
-    draw: (c) => {
-      c.fillRect(28, 118, 184, 72)
+      c.fillRect(cx - 3, legTop, 6, G - legTop)
       c.beginPath()
-      c.arc(120, 104, 40, Math.PI, 0)
-      c.fill()
-      c.fillRect(80, 100, 80, 20)
-      c.fillRect(118, 40, 4, 26)
-      c.beginPath()
-      c.arc(120, 40, 5, 0, Math.PI * 2)
-      c.fill()
-      c.fillRect(30, 70, 16, 50)
-      c.fillRect(194, 70, 16, 50)
-      c.beginPath()
-      c.moveTo(28, 72)
-      c.lineTo(38, 50)
-      c.lineTo(48, 72)
+      c.moveTo(cx - 6, legTop + 2)
+      c.lineTo(cx - 3.5, shaftTop)
+      c.lineTo(cx + 3.5, shaftTop)
+      c.lineTo(cx + 6, legTop + 2)
       c.fill()
       c.beginPath()
-      c.moveTo(192, 72)
-      c.lineTo(202, 50)
-      c.lineTo(212, 72)
+      c.ellipse(cx, podY, 15, 7, 0, 0, Math.PI * 2)
       c.fill()
-      c.fillRect(18, 186, 204, 4)
-      cut(c, () => {
-        for (let i = 0; i < 7; i++) {
-          const x = 44 + i * 24
-          c.fillRect(x, 146, 14, 40)
-          c.beginPath()
-          c.arc(x + 7, 146, 7, 0, Math.PI * 2)
-          c.fill()
-        }
-      })
-    },
-  },
-]
+      c.beginPath()
+      c.ellipse(cx, podY - 11, 10, 4.5, 0, 0, Math.PI * 2)
+      c.fill()
+      c.beginPath()
+      c.ellipse(cx, podY + 30, 8, 3.5, 0, 0, Math.PI * 2)
+      c.fill()
+      c.fillRect(cx - 2.5, top, 5, shaftTop - top + 1)
+      return (px, py) => {
+        const a = (px - cx) / 16
+        const b = (py - podY) / 8
+        const b2 = (py - podY + 11) / 5.5
+        return a * a + b * b <= 1 || (px - cx) ** 2 / 121 + b2 * b2 <= 1
+      }
+    }
+  }
+}
 
-/** Рисует форму на скрытом canvas и превращает её в точки (сетка с шахматным сдвигом рядов). */
-function sample(draw: (c: C2D) => void): Pt[] {
+interface Building { pts: Pt[]; acc: boolean[]; cx: number; dur: number; off: number }
+
+/** Рисует здание на скрытом canvas и превращает в точки снизу вверх (этаж за этажом). */
+function sampleBuilding(spec: Spec, slot: { x: number; w: number }): Omit<Building, 'off'> {
   const o = document.createElement('canvas')
   o.width = SW
   o.height = SH
   const c = o.getContext('2d')!
   c.fillStyle = '#000'
   c.strokeStyle = '#000'
-  draw(c)
+  const accent = drawBuilding(c, spec.kind, slot.x, slot.w, spec.h)
   const d = c.getImageData(0, 0, SW, SH).data
   const pts: Pt[] = []
-  for (let y = 0; y < SH; y += STEP)
+  for (let y = 0; y < G; y += STEP)
     for (let x = ((y / STEP) % 2) * (STEP / 2); x < SW; x += STEP)
       if (d[(y * SW + (x | 0)) * 4 + 3] > 128) pts.push([x, y])
-  // Сортировка слева направо (снизу вверх внутри колонки), чтобы перестройка «перетекала» плавно
-  pts.sort((a, b) => a[0] - b[0] || b[1] - a[1])
-  return pts
+  pts.sort((a, b) => b[1] - a[1] || a[0] - b[0])
+  const acc = pts.map(([px, py], k) => (accent ? accent(px, py) : false) || (k * 7919) % 23 === 0)
+  return { pts, acc, cx: slot.x + slot.w / 2, dur: 0.9 + pts.length / 80 }
+}
+
+/** Неподвижная часть: башенный кран и земля, точками по линиям. */
+function cranePoints(): Pt[] {
+  const out: Pt[] = []
+  const line = (x0: number, y0: number, x1: number, y1: number, gap: number, ends = true) => {
+    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / gap))
+    for (let i = ends ? 0 : 1; i <= (ends ? n : n - 1); i++) out.push([x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n])
+  }
+  // мачта: два пояса и раскосы
+  line(26, 18, 26, G, 5)
+  line(34, 18, 34, G, 5)
+  for (let y = 24; y + 10 <= G; y += 10) line(26, y, 34, y + 10, 4, false)
+  // стрела и противовесная консоль
+  line(10, 18, 236, 18, 5)
+  line(40, JIB_Y, 236, JIB_Y, 5)
+  line(10, JIB_Y, 22, JIB_Y, 5)
+  for (let x = 40; x + 10 <= 236; x += 10) {
+    line(x, JIB_Y, x + 5, 18, 4, false)
+    line(x + 5, 18, x + 10, JIB_Y, 4, false)
+  }
+  // оголовок и ванты
+  out.push([30, 4])
+  line(30, 4, 26, 18, 5, false)
+  line(30, 4, 34, 18, 5, false)
+  line(30, 4, 236, 18, 8, false)
+  line(30, 4, 10, 18, 6, false)
+  // противовес и кабина
+  for (let y = 27; y <= 39; y += 4) for (let x = 10; x <= 22; x += 4) out.push([x, y])
+  for (let y = 27; y <= 33; y += 4) for (let x = 37; x <= 45; x += 4) out.push([x, y])
+  // земля
+  for (let x = 4; x <= 236; x += 5) out.push([x, 189])
+  return out
 }
 
 export default function LoginOrb({ state, typedLength, pulse }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const sim = useRef({ t: 0, state: state as OrbState, stateStart: 0, shape: 0, lastSwitch: 0, kick: 0, count: 0 })
+  const sim = useRef({
+    t: 0,
+    state: state as OrbState,
+    stateStart: 0,
+    kick: 0,
+    boost: 0,
+    // стройка
+    cycle: 0,
+    bi: 0, // какое здание строится
+    prog: 0, // прогресс текущего здания 0..1
+    phase: 'move' as 'move' | 'build' | 'hold' | 'clear',
+    phaseStart: 0,
+    trolleyX: PARK_X,
+    hookY: PARK_Y,
+  })
   const prev = useRef({ typedLength, pulse })
 
   // Смена состояния (этот эффект должен идти РАНЬШЕ эффекта ввода)
@@ -173,21 +261,14 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
     if (s.state !== state) {
       s.state = state
       s.stateStart = s.t
-      if (state === 'success') {
-        s.shape = PALACE
-        s.lastSwitch = s.t
-      }
     }
   }, [state])
 
-  // Ввод: встряска и перестройка
+  // Ввод: встряска и ускорение стройки
   useEffect(() => {
     const s = sim.current
     if (pulse !== prev.current.pulse) s.kick = s.state === 'password' ? 0.6 : 1
-    if (typedLength !== prev.current.typedLength && typedLength % 3 === 1 && s.count) {
-      s.shape = (s.shape + 1) % s.count
-      s.lastSwitch = s.t
-    }
+    if (typedLength > prev.current.typedLength) s.boost += TYPE_BOOST
     prev.current = { typedLength, pulse }
   }, [typedLength, pulse])
 
@@ -198,11 +279,28 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
     const ctx = cv.getContext('2d')
     if (!ctx) return
     const host = cv.parentElement ?? cv
-    const shapes = SHAPES.map((sh) => ({ name: sh.name, pts: sample(sh.draw) }))
-    const s = sim.current
-    s.count = shapes.length
-    const N = Math.max(...shapes.map((x) => x.pts.length))
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const crane = cranePoints()
+    const B0 = crane.length + CABLE
+    const cycles: Building[][] = CYCLES.map((specs) => {
+      let off = B0
+      return specs.map((sp, j) => {
+        const b = { ...sampleBuilding(sp, SLOTS[j]), off }
+        off += b.pts.length
+        return b
+      })
+    })
+    const N = Math.max(...cycles.map((bs) => bs.reduce((n, b) => n + b.pts.length, B0)))
+
+    const s = sim.current
+    s.cycle %= cycles.length
+    if (reduce) {
+      // Без движения: готовый квартал первого цикла
+      s.cycle = 0
+      s.bi = cycles[0].length
+      s.phase = 'hold'
+    }
 
     let W = 0
     let H = 0
@@ -221,7 +319,20 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
     resize()
 
     const P: Particle[] = []
-    for (let i = 0; i < N; i++) P.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, s: Math.random() })
+    for (let i = 0; i < N; i++) P.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, s: Math.random(), a: 0 })
+    const TX = new Float32Array(N)
+    const TY = new Float32Array(N)
+    const VIS = new Float32Array(N)
+    const COL = new Uint8Array(N) // 0 — светлая, 1 — коралловая
+    // Шар загрузки: точки равномерно по сфере (спираль Фибоначчи)
+    const SPHERE: [number, number, number][] = []
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (2 * (i + 0.5)) / N
+      const r = Math.sqrt(1 - y * y)
+      SPHERE.push([Math.cos(i * GOLDEN) * r, y, Math.sin(i * GOLDEN) * r])
+    }
+    const DEPTH = new Float32Array(N) // 0 — дальняя сторона шара, 1 — ближняя
+    const GLOW = new Float32Array(N) // близость к меридиану-сканеру
 
     const ro = new ResizeObserver(resize)
     ro.observe(cv)
@@ -241,45 +352,194 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
       host.addEventListener('pointercancel', onLeave)
     }
 
-    // Форма вписывается в 82% ширины и 62% высоты панели, центр на 47% высоты
+    // Сцена вписывается в 82% ширины и 62% высоты панели, центр на 47% высоты
     const layout = () => {
       const sc = Math.min((W * 0.82) / SW, (H * 0.62) / SH)
       return { sc, ox: W / 2 - (SW * sc) / 2, oy: H * 0.47 - (SH * sc) / 2 }
     }
 
+    const setPhase = (p: typeof s.phase) => {
+      s.phase = p
+      s.phaseStart = s.t
+    }
+
+    /** Ход стройки: подъезд крана → этажи → готовый квартал → рассыпается → следующий цикл */
+    const advance = () => {
+      const bs = cycles[s.cycle]
+      if (s.state === 'success') {
+        if (s.phase !== 'hold' || s.bi < bs.length) {
+          s.bi = bs.length
+          s.prog = 0
+          setPhase('hold')
+        }
+        return
+      }
+      if (reduce || s.state === 'loading' || s.state === 'error') return
+      const pe = s.t - s.phaseStart
+      if (s.phase === 'move') {
+        const b = bs[s.bi]
+        const near = Math.abs(s.trolleyX - b.cx) < 1.5 && Math.abs(s.hookY - hookTarget()) < 3
+        if ((pe > 0.4 && near) || pe > 3 || s.boost > 0) setPhase('build')
+      } else if (s.phase === 'build') {
+        s.prog += FRAME / bs[s.bi].dur + s.boost
+        s.boost = 0
+        if (s.prog >= 1) {
+          s.prog = 0
+          s.bi++
+          setPhase(s.bi >= bs.length ? 'hold' : 'move')
+        }
+      } else if (s.phase === 'hold') {
+        if (pe > HOLD_SEC) setPhase('clear')
+      } else if (pe > CLEAR_SEC) {
+        s.cycle = (s.cycle + 1) % cycles.length
+        s.bi = 0
+        s.prog = 0
+        setPhase('move')
+        // невидимые точки нового цикла стартуют с крюка
+        for (let i = B0; i < N; i++) {
+          const q = P[i]
+          q.x = hookPx().x
+          q.y = hookPx().y
+          q.vx = 0
+          q.vy = 0
+          q.a = 0
+        }
+      }
+      s.boost = 0
+    }
+
+    /** Куда должен опуститься крюк: чуть выше текущего верха стройки */
+    const hookTarget = () => {
+      const bs = cycles[s.cycle]
+      if (s.phase === 'hold' || s.phase === 'clear' || s.bi >= bs.length) return PARK_Y
+      const b = bs[s.bi]
+      if (s.phase === 'move' && Math.abs(s.trolleyX - b.cx) > 4) return PARK_Y // сначала едем поверху
+      const built = Math.floor(s.prog * b.pts.length)
+      const topY = built > 0 ? b.pts[built - 1][1] : G
+      return Math.max(PARK_Y - 8, topY - 26)
+    }
+
+    const hookPx = () => {
+      const { sc, ox, oy } = layout()
+      return { x: ox + s.trolleyX * sc, y: oy + (s.hookY + 8) * sc }
+    }
+
+    const targets = () => {
+      const bs = cycles[s.cycle]
+      // кран и земля
+      for (let i = 0; i < crane.length; i++) {
+        TX[i] = crane[i][0]
+        TY[i] = crane[i][1]
+        VIS[i] = 1
+        COL[i] = 0
+      }
+      // тележка, трос, крюк
+      const tx = s.trolleyX
+      const hy = s.hookY
+      const rig: Pt[] = [
+        [tx - 3, JIB_Y + 3],
+        [tx + 3, JIB_Y + 3],
+        [tx, hy],
+        [tx - 2.5, hy + 3],
+        [tx + 2.5, hy + 3],
+      ]
+      for (let y = JIB_Y + 6; y < hy - 2 && rig.length < CABLE; y += 5) rig.push([tx, y])
+      for (let j = 0; j < CABLE; j++) {
+        const i = crane.length + j
+        const p = rig[j] ?? [tx, hy]
+        TX[i] = p[0]
+        TY[i] = p[1]
+        VIS[i] = j < rig.length ? 1 : 0
+        COL[i] = j >= 2 && j <= 4 ? 1 : 0
+      }
+      // здания
+      const pe = s.t - s.phaseStart
+      const carrying = s.phase === 'move' || s.phase === 'build'
+      let end = B0
+      bs.forEach((b, j) => {
+        const L = b.pts.length
+        const built = j < s.bi ? L : j === s.bi ? Math.floor(s.prog * L) : 0
+        for (let k = 0; k < L; k++) {
+          const i = b.off + k
+          if (k < built) {
+            TX[i] = b.pts[k][0]
+            TY[i] = b.pts[k][1]
+            VIS[i] = 1
+            COL[i] = b.acc[k] ? 1 : 0
+            if (s.phase === 'clear') {
+              TY[i] = Math.min(G, TY[i] + pe * pe * 60 * (0.5 + P[i].s))
+              VIS[i] = 0
+            }
+          } else if (carrying && j === s.bi && k - built < LOAD) {
+            const n = k - built
+            TX[i] = tx + ((n % 4) - 1.5) * 4
+            TY[i] = hy + 8 + Math.floor(n / 4) * 4
+            VIS[i] = 1
+            COL[i] = 1
+          } else {
+            TX[i] = tx
+            TY[i] = hy + 8
+            VIS[i] = 0
+            COL[i] = 0
+          }
+        }
+        end = b.off + L
+      })
+      for (let i = end; i < N; i++) {
+        TX[i] = tx
+        TY[i] = hy + 8
+        VIS[i] = 0
+        COL[i] = 0
+      }
+    }
+
     const step = () => {
       s.t += FRAME
       s.kick *= 0.93
-      if (s.state === 'idle' && !reduce && s.t - s.lastSwitch > IDLE_SWITCH_SEC) {
-        s.shape = (s.shape + 1) % shapes.length
-        s.lastSwitch = s.t
+      advance()
+      const bs = cycles[s.cycle]
+      const tgtX = s.phase === 'hold' || s.phase === 'clear' || s.bi >= bs.length ? PARK_X : bs[s.bi].cx
+      if (reduce) {
+        s.trolleyX = tgtX
+        s.hookY = hookTarget()
+      } else {
+        s.trolleyX += Math.max(-1.6, Math.min(1.6, (tgtX - s.trolleyX) * 0.06))
+        s.hookY += Math.max(-1.6, Math.min(1.6, (hookTarget() - s.hookY) * 0.06))
       }
+      targets()
+
       const { sc, ox, oy } = layout()
       const el = s.t - s.stateStart
-      const pts = shapes[s.shape].pts
-      const L = pts.length
       const shake = s.state === 'error' && el < 0.6 ? Math.sin(el * 60) * 7 * (1 - el / 0.6) : 0
+      // Загрузка: точечный шар (как шарик загрузки сайта) размером со сцену
       const cx = W / 2
       const cy = H * 0.47
-      const R = Math.min(W, H) * 0.2
+      const R = (Math.min(W * 0.82, H * 0.62) / 2) * (1 + 0.035 * Math.sin(s.t * 1.7))
+      const rot = s.t * ORB_SPIN
+      const scan = (s.t * ORB_SCAN) % (Math.PI * 2)
+      const cr = Math.cos(rot)
+      const sr = Math.sin(rot)
 
       for (let i = 0; i < N; i++) {
         const q = P[i]
         let tx: number
         let ty: number
+        let vis = VIS[i]
         if (s.state === 'loading') {
-          const a = (i / N) * Math.PI * 2 + s.t * 1.6
-          const rr = R + Math.sin(a * 4 + s.t * 3) * 6
-          tx = cx + Math.cos(a) * rr
-          ty = cy + Math.sin(a) * rr
+          const [x, y, z] = SPHERE[i]
+          const x1 = x * cr - z * sr
+          const z1 = x * sr + z * cr
+          let d = Math.abs(Math.atan2(z1, x1) - scan)
+          if (d > Math.PI) d = Math.PI * 2 - d
+          GLOW[i] = Math.max(0, 1 - d / ORB_SCAN_W)
+          const y2 = y * TILT_C - z1 * TILT_S
+          DEPTH[i] = (y * TILT_S + z1 * TILT_C + 1) / 2
+          tx = cx + x1 * R
+          ty = cy + y2 * R
+          vis = 1
         } else {
-          const pt = pts[i % L]
-          tx = ox + pt[0] * sc + shake
-          ty = oy + pt[1] * sc
-          if (i >= L) {
-            tx += (q.s - 0.5) * 3
-            ty += (q.s - 0.5) * 3
-          }
+          tx = ox + TX[i] * sc + shake
+          ty = oy + TY[i] * sc
           if (s.state === 'error') ty += Math.max(0, 0.35 - el) * q.s * 40
         }
 
@@ -288,8 +548,11 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
           q.y = ty
           q.vx = 0
           q.vy = 0
+          q.a = vis
           continue
         }
+
+        q.a += (vis - q.a) * (vis > q.a ? 0.12 : 0.05)
 
         // Пружина к цели
         const k = s.state === 'loading' ? 0.05 : 0.035 + q.s * 0.02
@@ -324,23 +587,28 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
       ctx.clearRect(0, 0, W, H)
       const { sc, oy } = layout()
       const el = s.t - s.stateStart
-      const L = shapes[s.shape].pts.length
       const st = s.state
 
       for (let i = 0; i < N; i++) {
         const q = P[i]
+        if (q.a < 0.01) continue
         let a = reduce ? 0.75 : 0.55 + 0.35 * Math.sin(s.t * 2 + i * 0.37)
         let col = LIGHT
         let r = 1.6
 
-        if (i >= L && st !== 'loading') a *= 0.25
         if (st === 'password') {
           a *= 0.3
           r = 1.2
         }
         if (st === 'loading') {
-          const ph = ((((i / N) * Math.PI * 2 - s.t * 5) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
-          a = 0.12 + 0.88 * Math.max(0, 1 - ph / 2.4)
+          // ближние точки крупнее и ярче, меридиан-сканер коралловый
+          const k = DEPTH[i]
+          const g = GLOW[i]
+          ctx.fillStyle = `rgba(${g > 0.15 ? CORAL : LIGHT},${Math.min(1, 0.08 + 0.8 * k + g * 0.2 * k) * q.a})`
+          ctx.beginPath()
+          ctx.arc(q.x, q.y, 0.5 + 1.3 * k + g * 0.6, 0, Math.PI * 2)
+          ctx.fill()
+          continue
         }
         if (st === 'error') {
           col = CORAL
@@ -353,9 +621,9 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
           if (k2 > 0 && k2 < 0.25) col = CORAL
         }
         if (Math.hypot(q.vx, q.vy) > 2.5 && st !== 'error') col = CORAL
-        if (st !== 'loading' && st !== 'error' && st !== 'success' && (i * 7919) % 23 === 0 && i < L) col = CORAL
+        if (st !== 'error' && st !== 'success' && COL[i]) col = CORAL
 
-        ctx.fillStyle = `rgba(${col},${a})`
+        ctx.fillStyle = `rgba(${col},${a * q.a})`
         ctx.fillRect(q.x - r / 2, q.y - r / 2, r, r)
       }
     }
@@ -373,6 +641,7 @@ export default function LoginOrb({ state, typedLength, pulse }: Props) {
       draw()
       raf = requestAnimationFrame(loop)
     }
+    if (reduce) step()
     raf = requestAnimationFrame(loop)
 
     return () => {
