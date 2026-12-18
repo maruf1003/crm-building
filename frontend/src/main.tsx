@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, HashRouter } from 'react-router-dom'
 import { DEMO } from './api/client'
 import { registerServiceWorker } from './lib/pwa'
+import { startMobileTables } from './lib/mobileTables'
 
 registerServiceWorker()
+startMobileTables()
 
 const Router = DEMO ? HashRouter : BrowserRouter
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'

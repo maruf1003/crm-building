@@ -1,11 +1,11 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Printer } from 'lucide-react'
-import { api } from '../api/client'
+import { ArrowLeft, Download, Printer } from 'lucide-react'
+import { api, errorText } from '../api/client'
 import type { ContractData } from '../api/types'
 import { useI18n } from '../i18n'
-import { Spinner } from '../components/ui'
+import { Spinner, useToast } from '../components/ui'
 import './contract.css'
 
 /*
@@ -78,7 +78,7 @@ function Signatures({ c }: { c: ContractData }) {
 
 const Ol = ({ children, start }: { children: ReactNode; start?: number }) => <ol start={start}>{children}</ol>
 
-function Contract({ c }: { c: ContractData }) {
+function Contract({ c, paperRef }: { c: ContractData; paperRef?: Ref<HTMLElement> }) {
   const obj = objectText(c)
   const installment = c.payment_type === 'installment'
   const down = Number(c.down_payment)
@@ -90,7 +90,7 @@ function Contract({ c }: { c: ContractData }) {
     : [{ label: 'Тўлиқ тўлов', due: my(c.contract_date), amount: c.total }]
 
   return (
-    <article className="ct-paper">
+    <article className="ct-paper" ref={paperRef}>
       <h1 className="ct-title">ТУРАР-ЖОЙ КУРИЛИШИГА САРМОЯ КИРИТИШ ШАРТНОМАСИ</h1>
       <div className="ct-bar">
         <span>Бекобод ш.</span>
@@ -209,6 +209,38 @@ export default function ContractPrint() {
     staleTime: 60_000,
   })
   const c = q.data
+  const toast = useToast()
+  const paper = useRef<HTMLElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
+  const [busy, setBusy] = useState(false)
+
+  // На узком экране лист A4 уменьшается под ширину (zoom), при печати и в PDF — исходный размер
+  useLayoutEffect(() => {
+    const box = scroll.current
+    if (!box) return
+    const fit = () => {
+      const a4 = (210 * 96) / 25.4
+      const z = Math.min(1, (box.clientWidth - 12) / a4)
+      box.style.setProperty('--ct-zoom', String(Math.max(0.3, z)))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(box)
+    return () => ro.disconnect()
+  }, [c])
+
+  const download = async () => {
+    if (!paper.current || busy) return
+    setBusy(true)
+    try {
+      const { downloadContractPdf } = await import('../lib/contractPdf')
+      await downloadContractPdf(paper.current, document.title)
+    } catch (e) {
+      toast(errorText(e), true)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   // Имя файла при «Сохранить как PDF» берётся из заголовка страницы
   useEffect(() => {
@@ -226,13 +258,20 @@ export default function ContractPrint() {
     <div className="ct-screen">
       <div className="ct-toolbar no-print">
         <Link to={`/sales/${c.id}`} className="btn ghost sm"><ArrowLeft size={16} /> {t.backToSale}</Link>
-        <span className="strong">{t.contractDoc} №{c.contract_number}</span>
-        <button className="btn primary" onClick={() => window.print()}><Printer size={16} /> {t.contractPrint}</button>
+        <span className="strong ct-toolbar-title">{t.contractDoc} №{c.contract_number}</span>
+        <div className="ct-toolbar-actions">
+          <button className="btn ct-tb-btn" onClick={download} disabled={busy} title={t.contractDownload}>
+            {busy ? <span className="ct-spin" /> : <Download size={16} />} <span className="ct-btn-label">{busy ? t.contractPreparing : t.contractDownload}</span>
+          </button>
+          <button className="btn primary" onClick={() => window.print()} title={t.contractPrint}>
+            <Printer size={16} /> <span className="ct-btn-label">{t.contractPrint}</span>
+          </button>
+        </div>
       </div>
       {c.status === 'cancelled' && <div className="error-box no-print ct-note">{t.contractCancelled}</div>}
       {(!c.sign || !c.stamp) && <div className="hint-box no-print ct-note">{t.contractNoAssets}</div>}
-      <div className="ct-scroll">
-        <Contract c={c} />
+      <div className="ct-scroll" ref={scroll}>
+        <Contract c={c} paperRef={paper} />
       </div>
     </div>
   )

@@ -70,7 +70,7 @@ function SaleCard({ s, focus }: { s: MySale; focus: boolean }) {
             <span className="small muted">{t.myMonthsClosed(s.months_closed, s.installments.length)}</span>
           </div>
           <div className="table-wrap">
-            <table className="compact">
+            <table className="compact keep-table">
               <thead><tr><th>№</th><th>{t.myDate}</th><th className="num">{t.amount}</th><th className="num hide-sm">{t.myPaid}</th><th>{t.status}</th></tr></thead>
               <tbody>
                 {rows.map((i) => (
@@ -99,7 +99,7 @@ function SaleCard({ s, focus }: { s: MySale; focus: boolean }) {
         <details>
           <summary className="strong" style={{ cursor: 'pointer' }}>{t.myPayments} ({s.payments.length})</summary>
           <div className="table-wrap" style={{ marginTop: 10 }}>
-            <table>
+            <table className="keep-table">
               <thead><tr><th>{t.myDate}</th><th className="num">{t.amount}</th><th>{t.status}</th></tr></thead>
               <tbody>
                 {s.payments.map((p, n) => (
