@@ -323,3 +323,21 @@ export interface AuditEntry {
   details: Record<string, string>
   created_at: string
 }
+
+/** Данные печатного договора: GET /sales/{id}/contract/ */
+export interface ContractData {
+  id: number
+  contract_number: string
+  contract_date: string
+  status: SaleStatus
+  client: { full_name: string; phone: string; passport: string; address: string }
+  apartments: { project: string; block: string; entrance: number; floor: number; number: number; rooms: number; area: string }[]
+  completion_date: string | null
+  payment_type: 'full' | 'installment'
+  total: string
+  down_payment: string
+  months: number
+  installments: { number: number; due_date: string; amount: string }[]
+  sign: string | null
+  stamp: string | null
+}

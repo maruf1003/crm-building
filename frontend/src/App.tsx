@@ -20,6 +20,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'))
 const BlockDetail = lazy(() => import('./pages/BlockDetail'))
 const Present = lazy(() => import('./pages/Present'))
 const MyCabinet = lazy(() => import('./pages/MyCabinet'))
+const ContractPrint = lazy(() => import('./pages/ContractPrint'))
 
 function Private({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth()
@@ -47,6 +48,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/present/:id" element={<Private><Present /></Private>} />
+      <Route path="/sales/:id/contract" element={<Private><ContractPrint /></Private>} />
       <Route element={<Private><Layout /></Private>}>
         <Route index element={<Dashboard />} />
         <Route path="projects" element={<Projects />} />

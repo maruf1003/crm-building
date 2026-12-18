@@ -180,6 +180,36 @@ dc start backend
 
 Загруженные файлы (фото, 3D, документы) в бэкап базы не входят — они в Docker-томе `media`.
 
+## Подпись и печать для договора
+
+Договор (кнопка «Договор» в карточке продажи; открывается сам после оформления новой продажи)
+печатается с подписью директора и печатью «SARAY BUILD». Эти картинки **не хранятся в git**
+(репозиторий публичный) — их один раз кладут на сервер, в хранилище медиафайлов. Наружу по ссылке
+они не раздаются: только сотрудникам внутри договора.
+
+С компьютера, где лежат `imzo.png` (подпись) и `muhr.png` (печать) — PNG с прозрачным фоном:
+
+```bash
+scp imzo.png muhr.png ubuntu@<сервер>:/tmp/
+```
+
+На сервере:
+
+```bash
+cd /opt/crm-building
+DC="docker compose --env-file backend/.env"
+$DC exec -T backend python manage.py contract_assets sign  < /tmp/imzo.png
+$DC exec -T backend python manage.py contract_assets stamp < /tmp/muhr.png
+$DC exec -T backend python manage.py contract_assets      # проверка: sign/stamp — загружено
+rm /tmp/imzo.png /tmp/muhr.png
+```
+
+Заменить — та же команда с новым файлом, убрать — `contract_assets sign --delete`.
+Файлы лежат в томе `media` и переживают пересборку контейнеров; бэкап `backup.sh` их не включает —
+храните исходные PNG у себя.
+
+При печати в Chrome снимите галочку «Верхние и нижние колонтитулы», чтобы на листах не было даты и адреса.
+
 ## Полезные команды на сервере
 
 ```bash

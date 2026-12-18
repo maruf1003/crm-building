@@ -19,7 +19,7 @@ export function ClientFields({ v, onChange }: { v: ClientDraft; onChange: (v: Cl
   const f = (k: keyof ClientDraft) => ({ value: v[k], onChange: (e: { target: { value: string } }) => onChange({ ...v, [k]: e.target.value }) })
   return (
     <div className="form-grid">
-      <Field label={`${t.fullName} *`} full><input {...f('full_name')} /></Field>
+      <Field label={`${t.fullName} *`} full><input {...f('full_name')} placeholder={t.fullNamePh} /></Field>
       <Field label={`${t.phone} *`}><input type="tel" {...f('phone')} /></Field>
       <Field label={t.phone2}><input type="tel" {...f('phone2')} /></Field>
       <Field label={t.email}><input type="email" {...f('email')} /></Field>

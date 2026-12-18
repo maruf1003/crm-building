@@ -2,6 +2,7 @@ from datetime import date
 
 from django.db.models import Count, IntegerField, OuterRef, Prefetch, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -9,6 +10,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from . import services
+from .contract import contract_data
 from .filters import (
     ApartmentFilter, AuditLogFilter, BlockFilter, ClientFilter, DocumentFilter, InstallmentFilter, PaymentFilter,
     SaleFilter,
@@ -291,6 +293,13 @@ class SaleViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
         ser.is_valid(raise_exception=True)
         services.cancel_sale(sale, request.user, ser.validated_data["reason"])
         return self._detail(sale)
+
+    @extend_schema(tags=["sales"], responses=OpenApiTypes.OBJECT, summary="Данные для печати договора (с подписью и печатью)")
+    @action(detail=True, methods=["get"])
+    def contract(self, request, pk=None):
+        sale = self.get_object()
+        services.log(request.user, "contract", sale)
+        return Response(contract_data(sale))
 
     @extend_schema(tags=["sales"], responses=AuditLogSerializer(many=True),
                    summary="История продажи: кто оформил, принимал платежи, менял график, загружал документы")

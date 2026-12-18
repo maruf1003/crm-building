@@ -124,7 +124,7 @@ export default function SaleNew() {
     onSuccess: (sale) => {
       qc.invalidateQueries()
       toast(t.saved)
-      nav(`/sales/${sale.id}`, { replace: true })
+      nav(`/sales/${sale.id}/contract`, { replace: true })
     },
     onError: (e) => toast(errorText(e), true),
   })

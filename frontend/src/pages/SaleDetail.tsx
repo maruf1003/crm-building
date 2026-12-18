@@ -263,13 +263,16 @@ export default function SaleDetail() {
             <Link to={`/clients/${s.client.id}`} className="strong">{s.client.full_name}</Link> · {s.client.phone} · {date(s.contract_date)} · {t.seller}: {s.seller.full_name}
           </div>
         </div>
-        {canWrite && active && (
-          <div className="actions">
-            <button className="btn primary" onClick={() => setModal('pay')}><Plus size={18} /> {t.addPayment}</button>
-            {s.payment_type === 'installment' && <button className="btn" onClick={() => setModal('schedule')}><Pencil size={16} /> {t.editSchedule}</button>}
-            <button className="btn danger" onClick={() => setModal('cancel')}><Ban size={16} /> {t.cancelSale}</button>
-          </div>
-        )}
+        <div className="actions">
+          {active && <Link to={`/sales/${s.id}/contract`} className="btn"><FileText size={16} /> {t.contractDoc}</Link>}
+          {canWrite && active && (
+            <>
+              <button className="btn primary" onClick={() => setModal('pay')}><Plus size={18} /> {t.addPayment}</button>
+              {s.payment_type === 'installment' && <button className="btn" onClick={() => setModal('schedule')}><Pencil size={16} /> {t.editSchedule}</button>}
+              <button className="btn danger" onClick={() => setModal('cancel')}><Ban size={16} /> {t.cancelSale}</button>
+            </>
+          )}
+        </div>
       </div>
       {s.status === 'cancelled' && <div className="error-box">{t.ss_cancelled}: {date(s.cancelled_at)} · {s.cancel_reason}</div>}
 
