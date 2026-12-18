@@ -28,6 +28,7 @@
 /* Снимок для «Скачать PDF»: только область текста (поля добавляет PDF), без экранных украшений */
 .ct-capturing .ct-scroll .ct-paper { zoom: 1; width: 165mm; min-height: 0; padding: 0; box-shadow: none; display: flow-root; }
 .ct-capturing .ct-annex { margin-top: 0; padding-top: 0; border-top: 0; }
+.ct-capturing .ct-paper img { mix-blend-mode: normal; }
 
 .ct-paper {
   box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 20mm 15mm 20mm 30mm;

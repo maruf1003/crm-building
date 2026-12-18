@@ -54,24 +54,31 @@ export async function downloadContractPdf(paper: HTMLElement, filename: string) 
     const contentW = PAGE.w - PAGE.left - PAGE.right
     const contentH = PAGE.h - PAGE.top - PAGE.bottom
     const pageHpx = contentH * PX_PER_MM
-    const canvas = await html2canvas(paper, {
-      scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
-      windowWidth: Math.max(1200, window.innerWidth),
-    })
-    const k = canvas.width / paper.offsetWidth // пикселей холста на CSS px
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
-    paginate(total, pageHpx, points, forced).forEach(([a, b], i) => {
-      const slice = document.createElement('canvas')
-      slice.width = canvas.width
-      slice.height = Math.max(1, Math.round((b - a) * k))
-      const ctx = slice.getContext('2d')!
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(0, 0, slice.width, slice.height)
-      ctx.drawImage(canvas, 0, Math.round(a * k), canvas.width, slice.height, 0, 0, slice.width, slice.height)
+    // Каждая страница рисуется отдельным холстом: один холст на весь договор на телефонах
+    // (особенно iPhone) превышает лимит размера, и часть листа — печать, подпись, цвета — пропадает.
+    // В копии листа для снимка оставляем «окно» высотой в страницу и сдвигаем содержимое вверх.
+    const pages = paginate(total, pageHpx, points, forced)
+    for (const [i, [a, b]] of pages.entries()) {
+      const h = Math.ceil(b - a)
+      const canvas = await html2canvas(paper, {
+        scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
+        onclone: (doc) => {
+          const p = doc.querySelector<HTMLElement>('.ct-paper')
+          if (!p) return
+          const inner = doc.createElement('div')
+          inner.style.marginTop = `${-a}px`
+          while (p.firstChild) inner.appendChild(p.firstChild)
+          p.appendChild(inner)
+          p.style.height = `${h}px`
+          p.style.overflow = 'hidden'
+        },
+      })
       if (i > 0) pdf.addPage()
       const mmH = (b - a) / PX_PER_MM
-      pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', PAGE.left, PAGE.top, contentW, mmH)
-    })
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', PAGE.left, PAGE.top, contentW, mmH, undefined, 'FAST')
+      canvas.width = canvas.height = 0 // освободить память до следующей страницы
+    }
     pdf.save(filename.endsWith('.pdf') ? filename : `${filename}.pdf`)
   } finally {
     document.documentElement.classList.remove('ct-capturing')
