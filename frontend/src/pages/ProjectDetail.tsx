@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
 import { useAll, useOne } from '../lib/hooks'
 import { toFormData } from '../lib/form'
+import { uploadLarge } from '../lib/upload'
 import { date } from '../lib/format'
 import { Empty, Field, Modal, Progress, Spinner, useToast } from '../components/ui'
 import { ProjectForm } from './Projects'
@@ -29,7 +30,8 @@ export function BlockForm({ projectId, block, onClose }: { projectId: number; bl
   const [progress, setProgress] = useState(0)
   const save = useMutation({
     mutationFn: async () => {
-      const fd = toFormData({ ...v, project: projectId, ...files })
+      const model_3d = files.model_3d && (await uploadLarge('model3d', files.model_3d, setProgress))
+      const fd = toFormData({ ...v, project: projectId, ...files, model_3d })
       const cfg = { onUploadProgress: (e: { loaded: number; total?: number }) => setProgress(e.total ? Math.round((e.loaded / e.total) * 100) : 0) }
       return block ? api.patch(`/blocks/${block.id}/`, fd, cfg) : api.post('/blocks/', fd, cfg)
     },

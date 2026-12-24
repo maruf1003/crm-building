@@ -25,6 +25,9 @@ class VercelBlobStorage(Storage):
         return blob
 
     def _save(self, name, content):
+        uploaded = getattr(content, "pathname", None)
+        if uploaded:  # браузер уже загрузил файл сюда напрямую (crm.uploads)
+            return uploaded
         blob = self._blob()
         content.seek(0)
         data = content.read()

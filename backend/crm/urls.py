@@ -5,6 +5,7 @@ from . import views
 from .dashboard import DashboardView
 from . import portal
 from .reports import PaymentsReportView, ScheduleReportView
+from .uploads import UploadTokenView
 
 router = DefaultRouter()
 router.register("projects", views.ProjectViewSet, basename="project")
@@ -22,6 +23,7 @@ urlpatterns = [
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("reports/schedule.xlsx", ScheduleReportView.as_view(), name="report-schedule"),
     path("reports/payments.xlsx", PaymentsReportView.as_view(), name="report-payments"),
+    path("uploads/token/", UploadTokenView.as_view(), name="upload-token"),
     path("my/", portal.MyCabinetView.as_view(), name="my-cabinet"),
     path("my/notifications/", portal.MyNotificationsView.as_view(), name="my-notifications"),
     path("push/key/", portal.PushKeyView.as_view(), name="push-key"),

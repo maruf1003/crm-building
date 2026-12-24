@@ -7,6 +7,7 @@ from accounts.serializers import UserShortSerializer
 
 from . import services
 from .media import signed_url
+from .uploads import resolve_ref
 from .validators import validate_document, validate_image, validate_model3d, validate_tour
 from .models import Apartment, ApartmentTour, AuditLog, Block, Client, Document, Installment, Payment, Project, Sale
 
@@ -16,6 +17,20 @@ class SignedFileField(serializers.FileField):
 
     def to_representation(self, value):
         return signed_url(value, self.context.get("request")) if value else None
+
+
+class LargeFileField(SignedFileField):
+    """Кроме самого файла принимает ref — файл, который браузер уже загрузил в хранилище (crm.uploads)."""
+
+    def __init__(self, *, kind, **kwargs):
+        self.kind = kind
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        if isinstance(data, str) and data:
+            request = self.context.get("request")
+            return resolve_ref(data, self.kind, getattr(request, "user", None))
+        return super().to_internal_value(data)
 
 
 class SignedImageField(serializers.ImageField):
@@ -62,7 +77,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 class BlockSerializer(serializers.ModelSerializer):
     project_name = serializers.CharField(source="project.name", read_only=True)
     cover = SignedImageField(required=False, allow_null=True, validators=[validate_image])
-    model_3d = SignedFileField(required=False, allow_null=True, validators=[validate_model3d])
+    model_3d = LargeFileField(kind="model3d", required=False, allow_null=True, validators=[validate_model3d])
     model_3d_poster = SignedImageField(required=False, allow_null=True, validators=[validate_image])
     apartments_total = serializers.IntegerField(read_only=True)
     apartments_free = serializers.IntegerField(read_only=True)
@@ -87,7 +102,7 @@ class TourShortSerializer(serializers.ModelSerializer):
 
 
 class ApartmentTourSerializer(serializers.ModelSerializer):
-    file = SignedFileField(validators=[validate_tour])
+    file = LargeFileField(kind="tour", validators=[validate_tour])
     apartments_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:

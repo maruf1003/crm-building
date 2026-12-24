@@ -7,6 +7,7 @@ import type { Apartment, ApartmentTour, Block, TourRef } from '../api/types'
 import { useI18n } from '../i18n'
 import { fileSize } from '../lib/format'
 import { useAll } from '../lib/hooks'
+import { uploadLarge } from '../lib/upload'
 import { Empty, Field, Modal, Spinner, useToast } from './ui'
 
 /** 3D-тур квартиры на весь экран. Файл открывается изолированно: доступа к данным CRM у него нет. */
@@ -142,8 +143,8 @@ export function TourAssign({ block, preselected = [], onClose }: { block: Block;
       if (source === 'new' && file) {
         const fd = new FormData()
         fd.append('name', name.trim() || file.name)
-        fd.append('file', file)
         setProgress(0)
+        fd.append('file', await uploadLarge('tour', file, setProgress))
         const { data } = await api.post<ApartmentTour>('/tours/', fd, {
           onUploadProgress: (e) => setProgress(e.total ? Math.round((e.loaded / e.total) * 100) : null),
         })
