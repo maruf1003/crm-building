@@ -9,7 +9,7 @@ import { date, money } from '../lib/format'
 import { AptBadge, Spinner } from '../components/ui'
 import Model3D from '../components/Model3D'
 import ChessBoard from '../components/ChessBoard'
-import { TourAssign, TourPanel } from '../components/ApartmentTour'
+import { BlockTours, TourAssign, TourPanel } from '../components/ApartmentTour'
 import { BlockForm } from './ProjectDetail'
 import { ApartmentCard, ApartmentForm, BulkCreate } from './ApartmentModals'
 
@@ -91,6 +91,8 @@ export default function BlockDetail() {
         </div>
         )}
       </div>
+
+      {!wide && <BlockTours apartments={apartments.data ?? []} />}
 
       <div className="card">
         <div className="card-head">

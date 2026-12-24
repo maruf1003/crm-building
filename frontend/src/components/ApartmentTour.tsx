@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Box, Eye, Maximize, Trash2, X } from 'lucide-react'
+import { Box, ChevronRight, Eye, Maximize, Trash2, X } from 'lucide-react'
 import { api, errorText } from '../api/client'
 import type { Apartment, ApartmentTour, Block, TourRef } from '../api/types'
 import { useI18n } from '../i18n'
@@ -26,7 +26,7 @@ export function TourViewer({ tour, title, onClose }: { tour: TourRef; title: str
     return () => window.removeEventListener('keydown', onKey, true)
   }, [onClose])
   return createPortal(
-    <div className="present" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="present tour-view" role="dialog" aria-modal="true" aria-label={title}>
       <div className="present-head">
         <h2 className="grow">{title}</h2>
         <button className="btn icon present-close" onClick={onClose} aria-label={t.close}><X size={20} /></button>
@@ -92,6 +92,43 @@ export function TourPanel({ tour, title }: { tour: TourRef; title: string }) {
         {loading && <div className="tour-loading"><Spinner /></div>}
         <iframe ref={frame} src={src} title={title} sandbox="allow-scripts allow-pointer-lock" onLoad={() => setLoading(false)} />
       </div>
+    </div>
+  )
+}
+
+/** Крупная кнопка тура: на телефоне и планшете, где тур не помещается прямо на страницу. */
+export function TourTile({ title, hint, onClick }: { title: string; hint?: string; onClick: () => void }) {
+  return (
+    <button type="button" className="tour-tile" onClick={onClick}>
+      <span className="tour-tile-icon"><Box size={24} /></span>
+      <span className="grow"><b>{title}</b>{hint && <small>{hint}</small>}</span>
+      <ChevronRight size={20} />
+    </button>
+  )
+}
+
+/** Все туры блока списком: одинаковые квартиры ссылаются на один файл, он показывается один раз. */
+export function BlockTours({ apartments }: { apartments: Apartment[] }) {
+  const { t } = useI18n()
+  const [viewing, setViewing] = useState<{ tour: TourRef; label: string } | null>(null)
+  const items = useMemo(() => {
+    const map = new Map<number, { tour: TourRef; label: string; count: number }>()
+    for (const a of apartments) {
+      if (!a.tour) continue
+      const cur = map.get(a.tour.id)
+      if (cur) cur.count++
+      else map.set(a.tour.id, { tour: a.tour, label: `${t.roomsN(a.rooms)} · ${a.area} m²`, count: 1 })
+    }
+    return [...map.values()]
+  }, [apartments, t])
+  if (!items.length) return null
+  return (
+    <div className="card block-tours">
+      <h2>{t.tourManage}</h2>
+      {items.map((x) => (
+        <TourTile key={x.tour.id} title={x.tour.name} hint={`${x.label} · ${t.apartmentsN(x.count)}`} onClick={() => setViewing(x)} />
+      ))}
+      {viewing && <TourViewer tour={viewing.tour} title={viewing.label} onClose={() => setViewing(null)} />}
     </div>
   )
 }

@@ -10,7 +10,7 @@ import { useI18n } from '../i18n'
 import { toFormData } from '../lib/form'
 import { addMonths, date, money, today } from '../lib/format'
 import { AptBadge, Field, Modal, useToast } from '../components/ui'
-import { TourAssign, TourViewer } from '../components/ApartmentTour'
+import { TourAssign, TourTile, TourViewer } from '../components/ApartmentTour'
 
 function useInvalidateApartments() {
   const qc = useQueryClient()
@@ -222,10 +222,10 @@ export function ApartmentCard({ apartment: a, block, onClose, panel }: { apartme
   const body = (
     <>
       <div className="row"><AptBadge status={a.status} /> <span className="muted">{a.project_name} · {t.block} {a.block_name}</span></div>
-      {((a.tour && !panel) || canWrite) && (
+      {a.tour && !panel && <TourTile title={t.tourOpen} hint={`${t.roomsN(a.rooms)} · ${a.area} m²`} onClick={() => setShowTour(true)} />}
+      {canWrite && (
         <div className="row">
-          {a.tour && !panel && <button className="btn dark" onClick={() => setShowTour(true)}><Box size={18} /> {t.tourOpen}</button>}
-          {canWrite && <button className="btn" onClick={() => setMode('tour')}>{!a.tour && <Box size={16} />} {a.tour ? t.tourChange : t.tourAdd}</button>}
+          <button className="btn" onClick={() => setMode('tour')}>{!a.tour && <Box size={16} />} {a.tour ? t.tourChange : t.tourAdd}</button>
         </div>
       )}
       {showTour && a.tour && (

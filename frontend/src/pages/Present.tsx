@@ -48,6 +48,13 @@ export default function Present() {
         <button className="btn icon present-close" onClick={() => nav(-1)}><X size={20} /></button>
       </div>
       {b && <Model3D src={b.model_3d} poster={b.model_3d_poster} tourUrl={b.tour_url} alt={b.name} />}
+      {tours.length > 0 && (
+        <div className="present-tours">
+          {tours.map((x) => (
+            <button key={x.tour.id} className="btn" onClick={() => setViewing(x)}><Box size={18} /> 3D · {x.label}</button>
+          ))}
+        </div>
+      )}
       <div className="present-info">
         {b && (
           <div>
@@ -60,9 +67,6 @@ export default function Present() {
             <span>{t.roomsN(rooms)} · {o.minArea === o.maxArea ? o.minArea : `${o.minArea}–${o.maxArea}`} m² · {o.count} {t.as_free.toLowerCase()}</span>
             <b className="accent">{t.fromPrice(money(o.min))}</b>
           </div>
-        ))}
-        {tours.map((x) => (
-          <button key={x.tour.id} className="btn" onClick={() => setViewing(x)}><Box size={18} /> 3D · {x.label}</button>
         ))}
       </div>
       {viewing && <TourViewer tour={viewing.tour} title={viewing.label} onClose={() => setViewing(null)} />}

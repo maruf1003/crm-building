@@ -269,7 +269,18 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 
 /* ---------- 3D-туры квартир ---------- */
 .tour-row input[type="radio"] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--coral); }
-.present-info .btn { align-self: center; background: var(--light); color: var(--navy); }
+.present-tours { display: flex; gap: 10px; flex-wrap: wrap; padding: 14px 24px 0; }
+.present-tours .btn { background: var(--light); color: var(--navy); }
+.tour-tile {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border: 0; border-radius: 14px;
+  background: var(--navy); color: var(--light); font: inherit; text-align: left; cursor: pointer;
+}
+.tour-tile .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tour-tile b, .tour-tile small { display: block; }
+.tour-tile small { opacity: 0.7; margin-top: 2px; }
+.tour-tile svg { flex: none; }
+.tour-tile-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--coral); }
+.block-tours { display: grid; gap: 10px; }
 .present-close { background: rgb(244 246 248 / 0.1); color: inherit; }
 .tour-frame { position: relative; flex: 1; min-height: 0; background: var(--light); }
 .tour-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
@@ -279,6 +290,28 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .tour-row.on { border-color: var(--navy); }
 .tour-row .check { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tour-group { display: grid; gap: 8px; }
+
+/* Полноэкранный показ на телефоне: отступы под вырез и жесты, цены прокручиваются, кнопки туров всегда на виду */
+.present { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.present-head h2 { min-width: 0; }
+.present-close { flex: none; }
+@media (max-width: 860px) {
+  .present-head { gap: 10px; padding: 10px 14px; }
+  .present-head h2 { font-size: 1.05rem; }
+  .present .viewer { min-height: 180px; }
+  .present-tours { flex: none; flex-wrap: nowrap; overflow-x: auto; padding: 12px 14px 0; }
+  .present-tours .btn { flex: 1 0 auto; justify-content: center; min-height: 48px; }
+  .present-info { gap: 12px 22px; padding: 12px 14px 16px; max-height: 34dvh; overflow-y: auto; }
+  .present-info b { font-size: 1.15rem; }
+}
+@media (max-height: 500px) {
+  .present-head { padding: 6px 14px; }
+  .present .viewer { min-height: 0; }
+  .present-tours { padding-top: 8px; }
+  .present-tours .btn { min-height: 40px; }
+  .present-info { flex-wrap: nowrap; overflow-x: auto; max-height: none; padding: 8px 14px 10px; }
+  .present-info > div { flex: none; }
+}
 
 /* страница блока: 3D дома и квартиры рядом, данные квартиры — колонкой справа */
 .block-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
