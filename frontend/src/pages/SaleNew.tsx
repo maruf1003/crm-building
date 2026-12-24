@@ -6,10 +6,11 @@ import { api, errorText } from '../api/client'
 import type { Apartment, Block, Client, PayMethod, Project, SaleDetail, ScheduleRow } from '../api/types'
 import { useI18n } from '../i18n'
 import { useAll, useOne } from '../lib/hooks'
-import { addMonths, money, today } from '../lib/format'
-import { buildSchedule, sumRows } from '../lib/schedule'
+import { money, today } from '../lib/format'
+import { buildSchedule, onDay, sumRows } from '../lib/schedule'
 import { Field, SearchInput, useToast } from '../components/ui'
 import ScheduleEditor from '../components/ScheduleEditor'
+import PaymentDaySelect from '../components/PaymentDaySelect'
 import { ClientFields, emptyClient, type ClientDraft } from './Clients'
 
 export default function SaleNew() {
@@ -63,7 +64,9 @@ export default function SaleNew() {
     payment_type: 'installment' as 'installment' | 'full',
     down_payment: '' as string | number,
     months: 12,
-    first_due_date: addMonths(today(), 1),
+    // день оплаты — отдельная договорённость с клиентом, из даты договора не берётся
+    payment_day: null as number | null,
+    first_due_date: '',
     down_payment_method: 'cash' as PayMethod,
     record_down_payment: true,
     notes: '',
@@ -85,7 +88,8 @@ export default function SaleNew() {
   }, [apartment?.id, ppm, totalArea])
   const total = Number(terms.price || 0) - Number(terms.discount || 0)
   const remainder = Math.max(0, total - Number(terms.down_payment || 0))
-  const autoRows = useMemo(() => buildSchedule(remainder, Number(terms.months), terms.first_due_date), [remainder, terms.months, terms.first_due_date])
+  const autoRows = useMemo(() => buildSchedule(remainder, Number(terms.months), terms.first_due_date, terms.payment_day), [remainder, terms.months, terms.first_due_date, terms.payment_day])
+  const monthly = buildSchedule(remainder, Number(terms.months), terms.contract_date)[0]?.amount ?? 0
   const [customRows, setCustomRows] = useState<ScheduleRow[] | null>(null)
   const rows = customRows ?? autoRows
   const scheduleOk = terms.payment_type === 'full' || Math.abs(sumRows(rows) - remainder) < 0.005
@@ -108,6 +112,7 @@ export default function SaleNew() {
       if (terms.payment_type === 'full') {
         body.months = 0
         delete body.first_due_date
+        delete body.payment_day
       } else if (customRows) {
         body.schedule = customRows.map((r) => ({ due_date: r.due_date, amount: r.amount }))
       }
@@ -134,11 +139,19 @@ export default function SaleNew() {
     (clientMode === 'existing' ? !!clientId : !!newClient.full_name && !!newClient.phone) &&
     !!terms.contract_number &&
     total > 0 &&
-    (terms.payment_type === 'full' || (remainder > 0 && Number(terms.months) > 0 && scheduleOk))
+    (terms.payment_type === 'full' || (remainder > 0 && Number(terms.months) > 0 && !!terms.payment_day && !!terms.first_due_date && scheduleOk))
 
   const setT = (patch: Partial<typeof terms>) => {
     setTerms((v) => ({ ...v, ...patch }))
-    if ('down_payment' in patch || 'months' in patch || 'first_due_date' in patch || 'price' in patch || 'discount' in patch) setCustomRows(null)
+    if ('down_payment' in patch || 'months' in patch || 'first_due_date' in patch || 'payment_day' in patch || 'price' in patch || 'discount' in patch) setCustomRows(null)
+  }
+
+  /** Первый платёж по умолчанию: день оплаты в месяце, следующем за датой договора. */
+  const defaultFirst = (contractDate: string, day: number | null) => (contractDate && day ? onDay(contractDate, day, 1) : '')
+  const setContractDate = (contract_date: string) => {
+    // дату первого платежа, исправленную вручную, не трогаем
+    const auto = terms.first_due_date === defaultFirst(terms.contract_date, terms.payment_day)
+    setT(auto ? { contract_date, first_due_date: defaultFirst(contract_date, terms.payment_day) } : { contract_date })
   }
 
   return (
@@ -228,7 +241,7 @@ export default function SaleNew() {
         <div className="card-head"><h2>3. {t.contract}</h2></div>
         <div className="form-grid">
           <Field label={t.contractNumber}><input value={terms.contract_number} onChange={(e) => setT({ contract_number: e.target.value })} /></Field>
-          <Field label={t.contractDate}><input type="date" value={terms.contract_date} onChange={(e) => setT({ contract_date: e.target.value, first_due_date: addMonths(e.target.value, 1) })} /></Field>
+          <Field label={t.contractDate}><input type="date" value={terms.contract_date} onChange={(e) => setContractDate(e.target.value)} /></Field>
           <Field label={t.pricePerM2} hint={totalArea ? `× ${totalArea} m²` : undefined}><input type="number" step="0.01" min={0} value={ppm} onChange={(e) => setPpm(e.target.value)} /></Field>
           <Field label={t.price}><input type="number" step="0.01" value={terms.price} onChange={(e) => setT({ price: e.target.value })} /></Field>
           <Field label={t.discount}><input type="number" step="0.01" min={0} value={terms.discount} onChange={(e) => setT({ discount: e.target.value })} /></Field>
@@ -244,6 +257,9 @@ export default function SaleNew() {
                 <input type="number" step="0.01" min={0} value={terms.down_payment} onChange={(e) => setT({ down_payment: e.target.value })} />
               </Field>
               <Field label={t.months}><input type="number" min={1} max={240} value={terms.months} onChange={(e) => setT({ months: Number(e.target.value) })} /></Field>
+              <Field label={`${t.paymentDay} *`} hint={(terms.payment_day ?? 0) > 28 ? t.paymentDayShort : t.paymentDayHint}>
+                <PaymentDaySelect value={terms.payment_day} onChange={(d) => setT({ payment_day: d, first_due_date: defaultFirst(terms.contract_date, d) })} />
+              </Field>
               <Field label={t.firstDueDate}><input type="date" value={terms.first_due_date} onChange={(e) => setT({ first_due_date: e.target.value })} /></Field>
             </>
           )}
@@ -264,7 +280,7 @@ export default function SaleNew() {
             <>
               <div className="kpi card"><div className="label">{t.downPayment}</div><div className="value">{money(terms.down_payment || 0)}</div></div>
               <div className="kpi card"><div className="label">{t.remainder}</div><div className="value">{money(remainder)}</div></div>
-              <div className="kpi card"><div className="label">{t.monthly}</div><div className="value accent">{money(autoRows[0]?.amount ?? 0)}</div><div className="sub">× {terms.months}</div></div>
+              <div className="kpi card"><div className="label">{t.monthly}</div><div className="value accent">{money(monthly)}</div><div className="sub">× {terms.months}</div></div>
             </>
           )}
         </div>

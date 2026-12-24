@@ -10,6 +10,11 @@ from django.core.files.storage import Storage
 from django.utils.deconstruct import deconstructible
 
 
+# Служебные файлы с постоянным именем (подпись и печать договора): без случайного суффикса
+FIXED_PREFIX = "private/"
+FIXED_CACHE_SECONDS = 60  # минимум Vercel Blob: заменённая печать не должна долго браться из кэша
+
+
 @deconstructible
 class VercelBlobStorage(Storage):
     access = "private"
@@ -23,8 +28,11 @@ class VercelBlobStorage(Storage):
         blob = self._blob()
         content.seek(0)
         data = content.read()
+        name = name.replace("\\", "/")
+        fixed = name.startswith(FIXED_PREFIX)
         result = blob.put_blob(
-            name.replace("\\", "/"), data, access=self.access, add_random_suffix=True,
+            name, data, access=self.access, add_random_suffix=not fixed, allow_overwrite=fixed,
+            cache_control_max_age=FIXED_CACHE_SECONDS if fixed else None,
             content_type=getattr(content, "content_type", None),
         )
         return result.pathname
@@ -34,7 +42,14 @@ class VercelBlobStorage(Storage):
         return ContentFile(result.body, name=name)
 
     def exists(self, name):
-        return False  # имена уникальны за счёт случайного суффикса
+        if not name.startswith(FIXED_PREFIX):
+            return False  # имена уникальны за счёт случайного суффикса
+        blob = self._blob()
+        try:
+            blob.head_blob(name)
+        except blob.BlobNotFoundError:
+            return False
+        return True
 
     def delete(self, name):
         if name:

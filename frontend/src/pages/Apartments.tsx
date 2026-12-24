@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Box } from 'lucide-react'
 import type { Apartment, Block, Project } from '../api/types'
 import { useI18n } from '../i18n'
 import { useAll, useFilters, useList, useOne } from '../lib/hooks'
@@ -88,7 +89,7 @@ export default function Apartments() {
                 <tbody>
                   {data.results.map((a) => (
                     <tr key={a.id} className="click" onClick={() => setSelected(a)}>
-                      <td className="strong">{a.number}</td><td>{a.project_name}</td><td>{a.block_name}</td>
+                      <td className="strong">{a.number}{a.tour && <Box size={13} aria-label="3D" style={{ marginLeft: 6, verticalAlign: -2 }} />}</td><td>{a.project_name}</td><td>{a.block_name}</td>
                       <td>{a.entrance}</td><td>{a.floor}</td><td>{t.roomsN(a.rooms)}</td>
                       <td className="num">{a.area}</td><td className="num">{money(a.price)}</td><td>{tr('f', a.finish)}</td>
                       <td><AptBadge status={a.status} /></td>

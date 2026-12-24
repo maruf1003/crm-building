@@ -54,6 +54,19 @@ export interface Block {
 export type AptStatus = 'free' | 'reserved' | 'sold'
 export type Finish = 'shell' | 'renovated'
 
+export interface TourRef {
+  id: number
+  name: string
+  file: string
+}
+
+/** 3D-тур: один HTML-файл на все одинаковые квартиры */
+export interface ApartmentTour extends TourRef {
+  size: number
+  apartments_count: number
+  created_at: string
+}
+
 export interface Apartment {
   id: number
   block: number
@@ -73,6 +86,7 @@ export interface Apartment {
   reserved_for: string
   has_balcony: boolean
   layout: string | null
+  tour?: TourRef | null
   notes: string
   active_sale: { id: number; contract_number: string; client: string } | null
 }
@@ -180,6 +194,8 @@ export interface SaleList {
   down_payment: number
   months: number
   first_due_date: string | null
+  /** День оплаты каждого месяца; null — ещё не указан (старые договоры) */
+  payment_day: number | null
   status: SaleStatus
   total_amount: number
   paid_total: number
@@ -280,6 +296,7 @@ export interface MySale {
   down_payment: number
   down_paid: number
   months: number
+  payment_day: number | null
   monthly_amount: number
   paid: number
   remaining: number

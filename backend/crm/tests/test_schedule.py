@@ -156,7 +156,7 @@ class ApiPermissionTests(TestCase):
         r = self.api.post("/api/sales/", {
             "apartment": apt_id, "new_client": {"full_name": "Петров", "phone": "+998901112233"},
             "contract_number": "C-1", "contract_date": "2026-01-01", "payment_type": "installment",
-            "down_payment": "4000", "months": 4, "first_due_date": "2026-02-01",
+            "down_payment": "4000", "months": 4, "first_due_date": "2026-02-01", "payment_day": 1,
         }, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         sale = r.json()

@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, LayoutGrid, Pencil, Plus, Presentation, Rows3 } from 'lucide-react'
+import { ArrowLeft, Box, LayoutGrid, Pencil, Plus, Presentation, Rows3 } from 'lucide-react'
 import type { Apartment, Block } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
-import { useAll, useOne } from '../lib/hooks'
+import { useAll, useMedia, useOne } from '../lib/hooks'
 import { date, money } from '../lib/format'
 import { AptBadge, Spinner } from '../components/ui'
 import Model3D from '../components/Model3D'
 import ChessBoard from '../components/ChessBoard'
+import { TourAssign, TourPanel } from '../components/ApartmentTour'
 import { BlockForm } from './ProjectDetail'
 import { ApartmentCard, ApartmentForm, BulkCreate } from './ApartmentModals'
 
@@ -18,8 +19,10 @@ export default function BlockDetail() {
   const { canWrite } = useAuth()
   const block = useOne<Block>(`/blocks/${id}/`)
   const apartments = useAll<Apartment>('/apartments/', { block: id, ordering: 'number' })
-  const [selected, setSelected] = useState<Apartment | null>(null)
-  const [modal, setModal] = useState<'edit' | 'new' | 'bulk' | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  // На широком экране квартира показывается на самой странице, на узком — в окне
+  const wide = useMedia('(min-width: 1200px)')
+  const [modal, setModal] = useState<'edit' | 'new' | 'bulk' | 'tour' | null>(null)
   const [view, setView] = useState<'chess' | 'list'>('chess')
   const [rooms, setRooms] = useState('')
   const [status, setStatus] = useState('')
@@ -31,10 +34,14 @@ export default function BlockDetail() {
 
   if (block.isLoading || !block.data) return <Spinner />
   const b = block.data
+  const selected = apartments.data?.find((a) => a.id === selectedId) ?? null
+  const select = (a: Apartment) => setSelectedId(a.id)
+  const unselect = () => setSelectedId(null)
+  const shown = wide ? selected : null
   const list = (apartments.data ?? []).filter(match)
 
   return (
-    <div className="stack">
+    <div className={`block-page${shown ? ' with-panel' : ''}`}>
       <div className="page-head">
         <div>
           <Link to={`/projects/${b.project}`} className="btn ghost sm"><ArrowLeft size={16} /> {b.project_name}</Link>
@@ -50,10 +57,28 @@ export default function BlockDetail() {
         </div>
       </div>
 
-      <div className="grid grid-2" style={{ alignItems: 'start' }}>
+      <div className="block-main">
+      <div className={`grid grid-2 block-viewers${shown ? ' pinned' : ''}`} style={{ alignItems: 'start' }}>
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <Model3D src={b.model_3d} poster={b.model_3d_poster} tourUrl={b.tour_url} alt={`${b.project_name} ${b.name}`} />
         </div>
+        {shown ? (
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            {shown.tour ? (
+              <TourPanel key={shown.tour.id} tour={shown.tour} title={`№${shown.number} · ${t.roomsN(shown.rooms)} · ${shown.area} m²`} />
+            ) : (
+              <div className="viewer">
+                <div className="placeholder">
+                  <div>
+                    <Box size={48} strokeWidth={1.2} />
+                    <p>№{shown.number}. {t.tourNone}</p>
+                    {canWrite && <button className="btn dark" onClick={() => setModal('tour')}>{t.tourAdd}</button>}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="card">
           <div className="grid grid-2 keep-2" style={{ gap: 12 }}>
             <div className="kpi"><div className="label">{t.apartmentsCount}</div><div className="value">{b.apartments_total}</div></div>
@@ -64,6 +89,7 @@ export default function BlockDetail() {
           {b.description && <p className="muted">{b.description}</p>}
           {b.model_3d && <p className="small muted">{t.arHint}</p>}
         </div>
+        )}
       </div>
 
       <div className="card">
@@ -84,6 +110,7 @@ export default function BlockDetail() {
             </div>
             {canWrite && (
               <>
+                <button className="btn sm" onClick={() => setModal('tour')}><Box size={14} /> {t.tourManage}</button>
                 <button className="btn sm" onClick={() => setModal('bulk')}>{t.bulkCreate}</button>
                 <button className="btn sm primary" onClick={() => setModal('new')}><Plus size={14} /> {t.newApartment}</button>
               </>
@@ -91,7 +118,7 @@ export default function BlockDetail() {
           </div>
         </div>
         {apartments.isLoading ? <Spinner /> : view === 'chess' ? (
-          <ChessBoard block={b} apartments={apartments.data ?? []} onSelect={setSelected} highlight={rooms || status ? match : undefined} />
+          <ChessBoard block={b} apartments={apartments.data ?? []} onSelect={select} selectedId={selectedId} highlight={rooms || status ? match : undefined} />
         ) : (
           <div className="table-wrap">
             <table>
@@ -103,8 +130,8 @@ export default function BlockDetail() {
               </thead>
               <tbody>
                 {list.map((a) => (
-                  <tr key={a.id} className="click" onClick={() => setSelected(a)}>
-                    <td className="strong">{a.number}</td><td>{a.entrance}</td><td>{a.floor}</td><td>{t.roomsN(a.rooms)}</td>
+                  <tr key={a.id} className={`click${a.id === selectedId ? ' on' : ''}`} onClick={() => select(a)}>
+                    <td className="strong">{a.number}{a.tour && <Box size={13} aria-label="3D" style={{ marginLeft: 6, verticalAlign: -2 }} />}</td><td>{a.entrance}</td><td>{a.floor}</td><td>{t.roomsN(a.rooms)}</td>
                     <td className="num">{a.area}</td><td className="num">{money(a.price)}</td><td>{tr('f', a.finish)}</td>
                     <td><AptBadge status={a.status} /></td>
                   </tr>
@@ -115,9 +142,12 @@ export default function BlockDetail() {
         )}
       </div>
 
-      {selected && <ApartmentCard apartment={selected} block={b} onClose={() => setSelected(null)} />}
+      </div>
+
+      {selected && <ApartmentCard key={selected.id} apartment={selected} block={b} panel={wide} onClose={unselect} />}
       {modal === 'edit' && <BlockForm projectId={b.project} block={b} onClose={() => setModal(null)} />}
       {modal === 'new' && <ApartmentForm block={b} onClose={() => setModal(null)} />}
+      {modal === 'tour' && <TourAssign block={b} preselected={selected ? [selected.id] : []} onClose={() => setModal(null)} />}
       {modal === 'bulk' && <BulkCreate block={b} onClose={() => setModal(null)} />}
     </div>
   )

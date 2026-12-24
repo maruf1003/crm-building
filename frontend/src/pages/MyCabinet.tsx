@@ -54,6 +54,7 @@ function SaleCard({ s, focus }: { s: MySale; focus: boolean }) {
         {s.price_per_m2 ? (<><dt>{t.myArea}</dt><dd>{s.total_area} m² × {money(s.price_per_m2)}</dd></>) : null}
         <dt>{t.myDown}</dt><dd>{money(s.down_payment)} <span className="small muted">· {t.myPaid.toLowerCase()} {money(s.down_paid)}</span></dd>
         {s.months > 0 && (<><dt>{t.myMonthly}</dt><dd>{money(s.monthly_amount)} × {s.months}</dd></>)}
+        {s.payment_day ? (<><dt>{t.paymentDay}</dt><dd>{t.everyMonthOn(s.payment_day)}</dd></>) : null}
         {s.next_due && (<><dt>{t.myNext}</dt><dd><b>{money(s.next_due.amount)}</b> · {date(s.next_due.date)}</dd></>)}
       </dl>
 

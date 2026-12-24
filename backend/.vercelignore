@@ -1,0 +1,12 @@
+.env
+.env.*
+.venv
+venv
+__pycache__
+*.pyc
+media
+staticfiles
+db.sqlite3
+backups
+crm_deploy*
+Dockerfile

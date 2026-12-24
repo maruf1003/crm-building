@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import Apartment, AuditLog, Block, Client, Document, Installment, Payment, Project, Sale
+from .models import Apartment, ApartmentTour, AuditLog, Block, Client, Document, Installment, Payment, Project, Sale
 from .services import reallocate
 
 
@@ -51,6 +51,13 @@ class ApartmentAdmin(admin.ModelAdmin):
     def status_badge(self, obj):
         colors = {"free": "#1B2A41", "reserved": "#E4572E", "sold": "#8A94A6"}
         return format_html('<b style="color:{}">{}</b>', colors.get(obj.status, "#000"), obj.get_status_display())
+
+
+@admin.register(ApartmentTour)
+class ApartmentTourAdmin(admin.ModelAdmin):
+    list_display = ("name", "size", "uploaded_by", "created_at")
+    search_fields = ("name",)
+    readonly_fields = ("uploaded_by",)
 
 
 class SaleInline(admin.TabularInline):

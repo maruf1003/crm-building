@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api, clean } from '../api/client'
 import type { Paginated } from '../api/types'
@@ -27,6 +27,17 @@ export function useFilters<T extends Record<string, string>>(defaults: T) {
   )
   const reset = useCallback(() => setSp(new URLSearchParams(), { replace: true }), [setSp])
   return { filters, page, set, reset }
+}
+
+export function useMedia(query: string) {
+  return useSyncExternalStore(
+    (notify) => {
+      const m = window.matchMedia(query)
+      m.addEventListener('change', notify)
+      return () => m.removeEventListener('change', notify)
+    },
+    () => window.matchMedia(query).matches,
+  )
 }
 
 export function useList<T>(url: string, params: Record<string, unknown>, enabled = true) {

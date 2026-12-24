@@ -1,12 +1,13 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { X } from 'lucide-react'
-import type { Apartment, Block } from '../api/types'
+import { Box, X } from 'lucide-react'
+import type { Apartment, Block, TourRef } from '../api/types'
 import { useI18n } from '../i18n'
 import { useAll, useOne } from '../lib/hooks'
 import { money } from '../lib/format'
 import Model3D from '../components/Model3D'
 import { LangSwitch } from '../components/Layout'
+import { TourViewer } from '../components/ApartmentTour'
 
 /** Полноэкранный режим для показа объекта клиенту: 3D, свободные квартиры и цены «от». */
 export default function Present() {
@@ -28,6 +29,14 @@ export default function Present() {
     }
     return [...map.entries()].sort((a, b) => a[0] - b[0])
   }, [free.data])
+  // Туры свободных квартир: одинаковые квартиры ссылаются на один файл — показываем его один раз
+  const tours = useMemo(() => {
+    const map = new Map<number, { tour: TourRef; label: string }>()
+    for (const a of free.data ?? [])
+      if (a.tour && !map.has(a.tour.id)) map.set(a.tour.id, { tour: a.tour, label: `${t.roomsN(a.rooms)} · ${a.area} m²` })
+    return [...map.values()]
+  }, [free.data, t])
+  const [viewing, setViewing] = useState<{ tour: TourRef; label: string } | null>(null)
   const b = block.data
   return (
     <div className="present">
@@ -36,7 +45,7 @@ export default function Present() {
           <h2>{b?.project_name} · {t.block} {b?.name}</h2>
         </div>
         <LangSwitch />
-        <button className="btn icon" style={{ background: 'rgb(244 246 248 / .1)', color: 'inherit' }} onClick={() => nav(-1)}><X size={20} /></button>
+        <button className="btn icon present-close" onClick={() => nav(-1)}><X size={20} /></button>
       </div>
       {b && <Model3D src={b.model_3d} poster={b.model_3d_poster} tourUrl={b.tour_url} alt={b.name} />}
       <div className="present-info">
@@ -52,7 +61,11 @@ export default function Present() {
             <b className="accent">{t.fromPrice(money(o.min))}</b>
           </div>
         ))}
+        {tours.map((x) => (
+          <button key={x.tour.id} className="btn" onClick={() => setViewing(x)}><Box size={18} /> 3D · {x.label}</button>
+        ))}
       </div>
+      {viewing && <TourViewer tour={viewing.tour} title={viewing.label} onClose={() => setViewing(null)} />}
     </div>
   )
 }

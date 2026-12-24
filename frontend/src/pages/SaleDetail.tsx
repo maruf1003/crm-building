@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Ban, FileText, Pencil, Plus, Printer, RefreshCw, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Ban, CalendarClock, FileText, Pencil, Plus, Printer, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { api, errorText } from '../api/client'
 import type { AuditEntry, DocumentFile, PayKind, PayMethod, Payment, SaleDetail as Sale, ScheduleRow } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
@@ -10,6 +10,8 @@ import { useOne } from '../lib/hooks'
 import { aptsShort, date, fileSize, money, today } from '../lib/format'
 import { Empty, Field, InstBadge, Modal, Progress, SaleBadge, Spinner, useToast } from '../components/ui'
 import ScheduleEditor from '../components/ScheduleEditor'
+import PaymentDaySelect from '../components/PaymentDaySelect'
+import { onDay } from '../lib/schedule'
 
 function useSaleMutation(saleId: number, fn: (body?: unknown) => Promise<unknown>, onDone?: () => void) {
   const qc = useQueryClient()
@@ -82,7 +84,7 @@ function ScheduleModal({ sale, onClose }: { sale: Sale; onClose: () => void }) {
   const { t } = useI18n()
   const [mode, setMode] = useState<'edit' | 'regen'>('edit')
   const [rows, setRows] = useState<ScheduleRow[]>(sale.installments.map((i) => ({ due_date: i.due_date, amount: i.amount })))
-  const [regen, setRegen] = useState({ months: sale.months, first_due_date: sale.first_due_date ?? today(), down_payment: sale.down_payment, discount: sale.discount })
+  const [regen, setRegen] = useState({ months: sale.months, first_due_date: sale.first_due_date ?? today(), payment_day: sale.payment_day, down_payment: sale.down_payment, discount: sale.discount })
   const target = sale.total_amount - sale.down_payment
   const save = useSaleMutation(sale.id, () => api.put(`/sales/${sale.id}/schedule/`, rows), onClose)
   const re = useSaleMutation(sale.id, () => api.post(`/sales/${sale.id}/regenerate-schedule/`, regen), onClose)
@@ -104,7 +106,39 @@ function ScheduleModal({ sale, onClose }: { sale: Sale; onClose: () => void }) {
           <Field label={t.discount}><input type="number" step="0.01" value={regen.discount} onChange={(e) => setRegen({ ...regen, discount: Number(e.target.value) })} /></Field>
           <Field label={t.downPayment}><input type="number" step="0.01" value={regen.down_payment} onChange={(e) => setRegen({ ...regen, down_payment: Number(e.target.value) })} /></Field>
           <Field label={t.months}><input type="number" min={1} max={240} value={regen.months} onChange={(e) => setRegen({ ...regen, months: Number(e.target.value) })} /></Field>
+          <Field label={t.paymentDay}>
+            <PaymentDaySelect value={regen.payment_day} onChange={(d) => setRegen({ ...regen, payment_day: d, first_due_date: d && regen.first_due_date ? onDay(regen.first_due_date, d) : regen.first_due_date })} />
+          </Field>
           <Field label={t.firstDueDate}><input type="date" value={regen.first_due_date} onChange={(e) => setRegen({ ...regen, first_due_date: e.target.value })} /></Field>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+/** Меняет день оплаты: сдвигает даты неоплаченных месяцев, суммы и платежи остаются как были. */
+function PaymentDayModal({ sale, onClose }: { sale: Sale; onClose: () => void }) {
+  const { t } = useI18n()
+  const [day, setDay] = useState<number | null>(sale.payment_day)
+  const save = useSaleMutation(sale.id, () => api.post(`/sales/${sale.id}/payment-day/`, { payment_day: day }), onClose)
+  const rows = sale.installments.filter((i) => i.remaining > 0).map((i) => ({ ...i, next: day ? onDay(i.due_date, day) : i.due_date }))
+  const newlyLate = rows.filter((r) => r.due_date >= today() && r.next < today())
+  return (
+    <Modal title={t.changePaymentDay} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>{t.cancel}</button><button className="btn primary" disabled={!day || save.isPending} onClick={() => save.mutate(undefined)}>{t.save}</button></>}>
+      <p className="muted" style={{ margin: 0 }}>{t.changePaymentDayText}</p>
+      <Field label={t.paymentDay} hint={(day ?? 0) > 28 ? t.paymentDayShort : t.paymentDayHint}><PaymentDaySelect value={day} onChange={setDay} /></Field>
+      {newlyLate.length > 0 && <div className="error-box">{t.paymentDayLate}: {newlyLate.map((r) => date(r.next)).join(', ')}</div>}
+      {!!day && rows.length > 0 && (
+        <div className="table-wrap" style={{ maxHeight: 260, overflowY: 'auto' }}>
+          <table className="keep-table">
+            <thead><tr><th>{t.month}</th><th>{t.dateWas}</th><th>{t.dateWillBe}</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}><td>{r.number}</td><td className="muted nowrap">{date(r.due_date)}</td><td className="strong nowrap">{date(r.next)}</td></tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </Modal>
@@ -200,6 +234,7 @@ function History({ sale }: { sale: Sale }) {
     const d = e.details
     if (e.model === 'Sale' && e.action === 'create') return d.total ? `${t.totalToPay}: ${money(d.total)}` : ''
     if (e.model === 'Sale' && e.action === 'payment') return [money(d.amount), d.kind && tr('pk', d.kind)].filter(Boolean).join(' · ')
+    if (e.action === 'payment_day') return d.day ? t.everyMonthOn(Number(d.day)) : ''
     if (e.action === 'regenerate_schedule') return d.months ? t.monthsN(d.months) : ''
     if (e.model === 'Payment') return [e.object_repr.split(' · ')[0], d.reason].filter(Boolean).join(' · ')
     if (e.model === 'Document') return [d.doc_type && tr('dt', d.doc_type), e.object_repr].filter(Boolean).join(' · ')
@@ -240,7 +275,7 @@ export default function SaleDetail() {
   const { t, tr } = useI18n()
   const { canWrite } = useAuth()
   const q = useOne<Sale>(`/sales/${id}/`)
-  const [modal, setModal] = useState<'pay' | 'schedule' | 'cancel' | null>(null)
+  const [modal, setModal] = useState<'pay' | 'schedule' | 'day' | 'cancel' | null>(null)
   const [cancelPayment, setCancelPayment] = useState<Payment | null>(null)
   const [receipt, setReceipt] = useState<Payment | null>(null)
   const [showCancelled, setShowCancelled] = useState(false)
@@ -319,6 +354,7 @@ export default function SaleDetail() {
             {s.payment_type === 'installment' && (<>
               <dt>{t.downPayment}</dt><dd>{money(s.down_payment)}</dd>
               <dt>{t.months}</dt><dd>{s.months}</dd>
+              <dt>{t.paymentDay}</dt><dd className={s.payment_day ? 'strong' : 'accent'}>{s.payment_day ? t.everyMonthOn(s.payment_day) : t.notSet}</dd>
               <dt>{t.monthly}</dt><dd className="strong">{money(s.monthly_amount)}</dd>
             </>)}
             {s.notes && (<><dt>{t.notes}</dt><dd>{s.notes}</dd></>)}
@@ -328,7 +364,10 @@ export default function SaleDetail() {
           <div className="card-head">
             <h2>{t.schedule}</h2>
             {canWrite && active && s.payment_type === 'installment' && (
-              <button className="btn sm" onClick={() => setModal('schedule')}><RefreshCw size={14} /> {t.editSchedule}</button>
+              <div className="row">
+                {s.installments.some((i) => i.remaining > 0) && <button className="btn sm" onClick={() => setModal('day')}><CalendarClock size={14} /> {t.changePaymentDay}</button>}
+                <button className="btn sm" onClick={() => setModal('schedule')}><RefreshCw size={14} /> {t.editSchedule}</button>
+              </div>
             )}
           </div>
           {!s.installments.length ? <Empty>{t.pt_full}</Empty> : (
@@ -400,6 +439,7 @@ export default function SaleDetail() {
 
       {modal === 'pay' && <PaymentModal sale={s} onClose={() => setModal(null)} />}
       {modal === 'schedule' && <ScheduleModal sale={s} onClose={() => setModal(null)} />}
+      {modal === 'day' && <PaymentDayModal sale={s} onClose={() => setModal(null)} />}
       {modal === 'cancel' && <ReasonModal title={t.cancelSale} text={t.cancelSaleConfirm} busy={cancelSale.isPending} onClose={() => setModal(null)} onConfirm={(r) => cancelSale.mutate(r)} />}
       {cancelPayment && <ReasonModal title={`${t.cancelPayment}: ${money(cancelPayment.amount)}`} busy={cancelPay.isPending} onClose={() => setCancelPayment(null)} onConfirm={(r) => cancelPay.mutate(r)} />}
       {receipt && <Receipt sale={s} payment={receipt} onClose={() => setReceipt(null)} />}

@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash2 } from 'lucide-react'
+import { Box, Plus, Trash2, X } from 'lucide-react'
 import { api, errorText } from '../api/client'
 import type { Apartment, Block } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
@@ -9,6 +10,7 @@ import { useI18n } from '../i18n'
 import { toFormData } from '../lib/form'
 import { addMonths, date, money, today } from '../lib/format'
 import { AptBadge, Field, Modal, useToast } from '../components/ui'
+import { TourAssign, TourViewer } from '../components/ApartmentTour'
 
 function useInvalidateApartments() {
   const qc = useQueryClient()
@@ -171,20 +173,23 @@ export function BulkCreate({ block, onClose }: { block: Block; onClose: () => vo
   )
 }
 
-export function ApartmentCard({ apartment: a, block, onClose }: { apartment: Apartment; block: Block; onClose: () => void }) {
+/** Карточка квартиры: окно или (panel) колонка справа, которая после действий остаётся открытой. */
+export function ApartmentCard({ apartment: a, block, onClose, panel }: { apartment: Apartment; block: Block; onClose: () => void; panel?: boolean }) {
   const { t, tr } = useI18n()
   const { canWrite } = useAuth()
   const nav = useNavigate()
   const toast = useToast()
   const invalidate = useInvalidateApartments()
-  const [mode, setMode] = useState<'view' | 'edit' | 'reserve'>('view')
+  const [mode, setMode] = useState<'view' | 'edit' | 'reserve' | 'tour'>('view')
+  const [showTour, setShowTour] = useState(false)
+  const done = () => (panel ? setMode('view') : onClose())
   const [res, setRes] = useState({ reserved_until: addMonths(today(), 0), reserved_for: '' })
   const act = useMutation({
     mutationFn: (kind: 'reserve' | 'unreserve') => api.post(`/apartments/${a.id}/${kind}/`, kind === 'reserve' ? res : undefined),
     onSuccess: () => {
       invalidate()
       toast(t.saved)
-      onClose()
+      done()
     },
     onError: (e) => toast(errorText(e), true),
   })
@@ -197,13 +202,11 @@ export function ApartmentCard({ apartment: a, block, onClose }: { apartment: Apa
     },
     onError: (e) => toast(errorText(e), true),
   })
-  if (mode === 'edit') return <ApartmentForm block={block} apartment={a} onClose={onClose} />
-  return (
-    <Modal
-      title={`${t.apartment} №${a.number}`}
-      onClose={onClose}
-      footer={
-        canWrite && (
+  const dialog = mode === 'edit' ? <ApartmentForm block={block} apartment={a} onClose={done} />
+    : mode === 'tour' ? <TourAssign block={block} preselected={[a.id]} onClose={done} /> : null
+  if (dialog && !panel) return dialog
+  const title = `${t.apartment} №${a.number}`
+  const footer = canWrite && (
           <>
             {a.status !== 'sold' && !a.active_sale && (
               <button className="btn ghost icon modal-delete" title={t.delete} aria-label={t.delete} disabled={del.isPending}
@@ -215,10 +218,19 @@ export function ApartmentCard({ apartment: a, block, onClose }: { apartment: Apa
             {mode === 'reserve' && <button className="btn dark" disabled={!res.reserved_for} onClick={() => act.mutate('reserve')}>{t.confirm}</button>}
             {a.status !== 'sold' && <button className="btn primary" onClick={() => nav(`/sales/new?apartment=${a.id}`)}>{t.sell}</button>}
           </>
-        )
-      }
-    >
+  )
+  const body = (
+    <>
       <div className="row"><AptBadge status={a.status} /> <span className="muted">{a.project_name} · {t.block} {a.block_name}</span></div>
+      {((a.tour && !panel) || canWrite) && (
+        <div className="row">
+          {a.tour && !panel && <button className="btn dark" onClick={() => setShowTour(true)}><Box size={18} /> {t.tourOpen}</button>}
+          {canWrite && <button className="btn" onClick={() => setMode('tour')}>{!a.tour && <Box size={16} />} {a.tour ? t.tourChange : t.tourAdd}</button>}
+        </div>
+      )}
+      {showTour && a.tour && (
+        <TourViewer tour={a.tour} title={`${t.apartment} №${a.number} · ${t.roomsN(a.rooms)} · ${a.area} m²`} onClose={() => setShowTour(false)} />
+      )}
       {a.layout && <img src={a.layout} alt={t.layout} style={{ width: '100%', borderRadius: 12, background: 'var(--light)' }} />}
       <dl className="kv">
         <dt>{t.entrance} / {t.floor}</dt><dd>{a.entrance} / {a.floor}</dd>
@@ -238,6 +250,18 @@ export function ApartmentCard({ apartment: a, block, onClose }: { apartment: Apa
           <Field label={t.reservedFor}><input value={res.reserved_for} onChange={(e) => setRes({ ...res, reserved_for: e.target.value })} /></Field>
         </div>
       )}
-    </Modal>
+    </>
+  )
+  if (!panel) return <Modal title={title} onClose={onClose} footer={footer}>{body}</Modal>
+  return (
+    <aside className="card apt-panel" aria-label={title}>
+      <div className="modal-head">
+        <h2>{title}</h2>
+        <button className="btn ghost icon" onClick={onClose} aria-label={t.close}><X size={18} /></button>
+      </div>
+      <div className="modal-body">{body}</div>
+      {footer && <div className="modal-foot">{footer}</div>}
+      {dialog && createPortal(dialog, document.body)}
+    </aside>
   )
 }

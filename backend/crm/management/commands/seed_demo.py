@@ -96,6 +96,7 @@ class Command(BaseCommand):
                 discount=discount, payment_type=Sale.PaymentType.FULL if full else Sale.PaymentType.INSTALLMENT,
                 down_payment=price - discount if full else down, months=0 if full else months,
                 first_due_date=None if full else services.add_months(contract_date, 1),
+                payment_day=None if full else contract_date.day,
             )
             if full:
                 continue

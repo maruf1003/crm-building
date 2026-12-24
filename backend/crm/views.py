@@ -1,7 +1,9 @@
 from datetime import date
 
+from django.db import transaction
 from django.db.models import Count, IntegerField, OuterRef, Prefetch, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
@@ -15,13 +17,15 @@ from .filters import (
     ApartmentFilter, AuditLogFilter, BlockFilter, ClientFilter, DocumentFilter, InstallmentFilter, PaymentFilter,
     SaleFilter,
 )
-from .models import ZERO, Apartment, AuditLog, Block, Client, Document, Installment, Payment, Project, Sale
+from .models import (
+    ZERO, Apartment, ApartmentTour, AuditLog, Block, Client, Document, Installment, Payment, Project, Sale,
+)
 from .selectors import MONEY, annotate_sales
 from .serializers import (
-    ApartmentBulkCreateSerializer, ApartmentSerializer, AuditLogSerializer, BlockSerializer, ClientSerializer,
-    DocumentSerializer, InstallmentRowSerializer, PaymentSerializer, ProjectSerializer, ReasonSerializer,
-    RegenerateScheduleSerializer, ReserveSerializer, SaleCreateSerializer, SaleDetailSerializer, SaleListSerializer,
-    SaleUpdateSerializer, ScheduleRowSerializer, SchedulePreviewSerializer,
+    ApartmentBulkCreateSerializer, ApartmentSerializer, ApartmentTourSerializer, AuditLogSerializer, BlockSerializer, ClientSerializer,
+    DocumentSerializer, InstallmentRowSerializer, PaymentDaySerializer, PaymentSerializer, ProjectSerializer,
+    ReasonSerializer, RegenerateScheduleSerializer, ReserveSerializer, SaleCreateSerializer, SaleDetailSerializer,
+    SaleListSerializer, SaleUpdateSerializer, ScheduleRowSerializer, SchedulePreviewSerializer, SetTourSerializer,
 )
 
 FILE_PARSERS = [MultiPartParser, FormParser, JSONParser]
@@ -113,7 +117,7 @@ class ApartmentViewSet(AuditMixin, viewsets.ModelViewSet):
         if not getattr(self, "swagger_fake_view", False):
             Apartment.release_expired_reservations()
         active = Sale.objects.exclude(status=Sale.Status.CANCELLED).select_related("client")
-        qs = Apartment.objects.select_related("block__project").prefetch_related(
+        qs = Apartment.objects.select_related("block__project", "tour").prefetch_related(
             Prefetch("sales", queryset=active, to_attr="active_sales"),
             Prefetch("extra_sales", queryset=active, to_attr="active_extra_sales"),
         )
@@ -136,6 +140,19 @@ class ApartmentViewSet(AuditMixin, viewsets.ModelViewSet):
         services.log(request.user, "bulk_create", ser.validated_data["block"], count=len(created))
         return Response(ApartmentSerializer(created, many=True, context={"request": request}).data,
                         status=status.HTTP_201_CREATED)
+
+    @extend_schema(tags=["apartments"], request=SetTourSerializer, responses=OpenApiTypes.OBJECT,
+                   summary="Прикрепить один 3D-тур сразу к нескольким квартирам (tour=null — открепить)")
+    @action(detail=False, methods=["post"], url_path="set-tour", parser_classes=[JSONParser])
+    def set_tour(self, request):
+        ser = SetTourSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        apartments, tour = ser.validated_data["apartments"], ser.validated_data["tour"]
+        updated = Apartment.objects.filter(pk__in=[a.pk for a in apartments]).update(
+            tour=tour, updated_at=timezone.now())
+        services.log(request.user, "set_tour" if tour else "clear_tour", tour or apartments[0],
+                     apartments=", ".join(str(a.number) for a in apartments))
+        return Response({"updated": updated})
 
     @extend_schema(tags=["apartments"], request=ReserveSerializer, responses=ApartmentSerializer, summary="Забронировать")
     @action(detail=True, methods=["post"], parser_classes=[JSONParser])
@@ -162,6 +179,28 @@ class ApartmentViewSet(AuditMixin, viewsets.ModelViewSet):
         apt.save()
         services.log(request.user, "unreserve", apt)
         return Response(self.get_serializer(apt).data)
+
+
+@extend_schema_view(
+    list=extend_schema(tags=["apartments"], summary="3D-туры квартир (один файл на все одинаковые квартиры)"),
+    retrieve=extend_schema(tags=["apartments"]), create=extend_schema(tags=["apartments"]),
+    destroy=extend_schema(tags=["apartments"], summary="Удалить тур вместе с файлом (у квартир он открепится)"),
+)
+class ApartmentTourViewSet(AuditMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
+                           mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    serializer_class = ApartmentTourSerializer
+    parser_classes = [MultiPartParser, FormParser]
+    search_fields = ["name"]
+    ordering_fields = ["name", "created_at", "size"]
+
+    def get_queryset(self):
+        return ApartmentTour.objects.annotate(apartments_count=Count("apartments")).order_by("-created_at", "-id")
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        storage, name = instance.file.storage, instance.file.name
+        super().perform_destroy(instance)
+        transaction.on_commit(lambda: storage.delete(name))
 
 
 def client_queryset():
@@ -284,6 +323,16 @@ class SaleViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
         services.regenerate_schedule(sale, request.user, **ser.validated_data)
         return self._detail(sale)
 
+    @extend_schema(tags=["sales"], request=PaymentDaySerializer, responses=SaleDetailSerializer,
+                   summary="Изменить день оплаты (сдвигаются только даты неоплаченных месяцев)")
+    @action(detail=True, methods=["post"], url_path="payment-day")
+    def payment_day(self, request, pk=None):
+        sale = self.get_object()
+        ser = PaymentDaySerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        services.change_payment_day(sale, ser.validated_data["payment_day"], request.user)
+        return self._detail(sale)
+
     @extend_schema(tags=["sales"], request=ReasonSerializer, responses=SaleDetailSerializer,
                    summary="Отменить продажу (квартира освобождается)")
     @action(detail=True, methods=["post"])
@@ -324,7 +373,8 @@ class SaleViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
         ser = SchedulePreviewSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         d = ser.validated_data
-        rows = services.build_schedule(d["total"] - d["down_payment"], d["months"], d["first_due_date"])
+        rows = services.build_schedule(d["total"] - d["down_payment"], d["months"], d["first_due_date"],
+                                       d.get("payment_day"))
         return Response([{"number": r.number, "due_date": r.due_date, "amount": r.amount} for r in rows])
 
     @extend_schema(tags=["sales"], responses={200: dict}, summary="Следующий свободный номер договора")

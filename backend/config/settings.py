@@ -159,6 +159,8 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 MAX_DOCUMENT_SIZE_MB = int(os.getenv("MAX_DOCUMENT_SIZE_MB", 25))
 MAX_MODEL3D_SIZE_MB = int(os.getenv("MAX_MODEL3D_SIZE_MB", 150))
+# HTML-туры квартир; Cloudflare на обычных тарифах не пропускает запросы больше 100 МБ
+MAX_TOUR_SIZE_MB = int(os.getenv("MAX_TOUR_SIZE_MB", 90))
 MAX_IMAGE_SIZE_MB = int(os.getenv("MAX_IMAGE_SIZE_MB", 10))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

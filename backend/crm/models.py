@@ -10,12 +10,12 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from .validators import validate_document, validate_image, validate_model3d
+from .validators import validate_document, validate_image, validate_model3d, validate_tour
 
 ZERO = Decimal("0.00")
 
@@ -34,6 +34,10 @@ def model3d_upload(instance, filename):
 
 def layout_upload(instance, filename):
     return _dated("layouts", filename)
+
+
+def tour_upload(instance, filename):
+    return _dated("tours", filename)
 
 
 def document_upload(instance, filename):
@@ -104,6 +108,31 @@ class Block(TimeStamped):
         return f"{self.project.name} · блок {self.name}"
 
 
+class ApartmentTour(TimeStamped):
+    """3D-тур квартиры: один HTML-файл на все одинаковые квартиры."""
+
+    name = models.CharField("Название", max_length=150)
+    file = models.FileField("Файл тура (HTML)", upload_to=tour_upload, max_length=255, validators=[validate_tour])
+    size = models.PositiveBigIntegerField("Размер, байт", default=0, editable=False)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, verbose_name="Загрузил", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        verbose_name = "3D-тур квартиры"
+        verbose_name_plural = "3D-туры квартир"
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if self.file:
+            self.size = self.file.size
+        super().save(*args, **kwargs)
+
+
 class Apartment(TimeStamped):
     class Status(models.TextChoices):
         FREE = "free", "Свободна"
@@ -131,6 +160,10 @@ class Apartment(TimeStamped):
     reserved_for = models.CharField("Бронь для (ФИО/телефон)", max_length=200, blank=True)
     has_balcony = models.BooleanField("Балкон", default=False)
     layout = models.ImageField("Планировка", upload_to=layout_upload, blank=True, validators=[validate_image])
+    tour = models.ForeignKey(
+        ApartmentTour, verbose_name="3D-тур", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="apartments",
+    )
     notes = models.TextField("Заметки", blank=True)
 
     class Meta:
@@ -229,6 +262,11 @@ class Sale(TimeStamped):
     )
     months = models.PositiveSmallIntegerField("Срок рассрочки, мес.", default=0)
     first_due_date = models.DateField("Дата первого платежа по графику", null=True, blank=True)
+    payment_day = models.PositiveSmallIntegerField(
+        "День оплаты каждого месяца", null=True, blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(31)],
+        help_text="Число месяца, о котором договорились с клиентом (не дата договора). Пусто — ещё не указано",
+    )
     status = models.CharField("Статус", max_length=16, choices=Status.choices, default=Status.ACTIVE, db_index=True)
     cancel_reason = models.TextField("Причина отмены", blank=True)
     cancelled_at = models.DateTimeField("Отменена", null=True, blank=True)

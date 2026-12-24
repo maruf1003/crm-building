@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 DOCUMENT_EXTENSIONS = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png", ".webp", ".zip", ".rar", ".txt"}
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MODEL3D_EXTENSIONS = {".glb", ".gltf"}
+TOUR_EXTENSIONS = {".html", ".htm"}
 
 # Сигнатуры известных форматов. Если формат есть в таблице — начало файла обязано совпасть.
 SIGNATURES = {
@@ -63,3 +64,16 @@ def validate_image(f):
 
 def validate_model3d(f):
     _check(f, MODEL3D_EXTENSIONS, settings.MAX_MODEL3D_SIZE_MB, "3D-модели")
+
+
+def validate_tour(f):
+    _check(f, TOUR_EXTENSIONS, settings.MAX_TOUR_SIZE_MB, "3D-тура")
+    pos = f.tell()
+    try:
+        f.seek(0)
+        head = f.read(1024)
+    finally:
+        f.seek(pos)
+    head = head.lower()
+    if b"<!doctype html" not in head and b"<html" not in head:
+        raise ValidationError("Это не HTML-файл 3D-тура.")

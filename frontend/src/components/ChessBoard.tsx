@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Box } from 'lucide-react'
 import type { Apartment, Block } from '../api/types'
 import { useI18n } from '../i18n'
 import { moneyShort } from '../lib/format'
@@ -8,10 +9,11 @@ interface Props {
   apartments: Apartment[]
   onSelect: (a: Apartment) => void
   highlight?: (a: Apartment) => boolean
+  selectedId?: number | null
 }
 
 /** Шахматка: подъезды по горизонтали, этажи сверху вниз, цвет — статус квартиры. */
-export default function ChessBoard({ block, apartments, onSelect, highlight }: Props) {
+export default function ChessBoard({ block, apartments, onSelect, highlight, selectedId }: Props) {
   const { t, tr } = useI18n()
   const grid = useMemo(() => {
     const map = new Map<string, Apartment[]>()
@@ -42,10 +44,12 @@ export default function ChessBoard({ block, apartments, onSelect, highlight }: P
                   {(grid.get(`${e}:${f}`) ?? []).map((a) => (
                     <button
                       key={a.id}
-                      className={`cell ${a.status}${highlight && !highlight(a) ? ' dim' : ''}`}
+                      className={`cell ${a.status}${highlight && !highlight(a) ? ' dim' : ''}${a.id === selectedId ? ' on' : ''}`}
+                      aria-pressed={a.id === selectedId}
                       onClick={() => onSelect(a)}
                       title={`№${a.number} · ${t.roomsN(a.rooms)} · ${a.area} m² · ${tr('as', a.status)}`}
                     >
+                      {a.tour && <Box className="has-tour" size={12} aria-label="3D" />}
                       <b>{a.number}</b>
                       <span>{a.rooms}k · {Number(a.area).toFixed(0)}</span>
                       <span style={{ fontSize: '0.68rem', opacity: 0.8 }}>{moneyShort(a.price)}</span>

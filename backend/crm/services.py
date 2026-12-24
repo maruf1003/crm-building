@@ -25,6 +25,11 @@ def add_months(d: date, months: int) -> date:
     return date(year, month, day)
 
 
+def on_day(d: date, day: int) -> date:
+    """Число day в том же месяце, что и d; если такого дня нет — последний день месяца."""
+    return d.replace(day=min(day, calendar.monthrange(d.year, d.month)[1]))
+
+
 @dataclass
 class ScheduleRow:
     number: int
@@ -32,11 +37,15 @@ class ScheduleRow:
     amount: Decimal
 
 
-def build_schedule(amount: Decimal, months: int, first_due_date: date) -> list[ScheduleRow]:
+def build_schedule(amount: Decimal, months: int, first_due_date: date,
+                   payment_day: int | None = None) -> list[ScheduleRow]:
     """Делит сумму поровну на N месяцев.
 
     Ежемесячный платёж округляется вниз до целого доллара, остаток от округления
     добавляется к последнему месяцу — итог всегда равен исходной сумме.
+
+    Первый платёж — ровно first_due_date, следующие — payment_day каждого месяца
+    (если день не задан, то число первого платежа).
     """
     amount = Decimal(amount).quantize(CENT)
     if months <= 0 or amount <= 0:
@@ -45,6 +54,9 @@ def build_schedule(amount: Decimal, months: int, first_due_date: date) -> list[S
     if base == 0:  # сумма меньше числа месяцев — делим с точностью до цента
         base = (amount / months).quantize(CENT, rounding=ROUND_DOWN)
     rows = [ScheduleRow(i + 1, add_months(first_due_date, i), base) for i in range(months)]
+    if payment_day:
+        for row in rows[1:]:
+            row.due_date = on_day(row.due_date, payment_day)
     rows[-1].amount = amount - base * (months - 1)
     return rows
 
@@ -157,9 +169,9 @@ def _validate_terms(price, discount, payment_type, down_payment, months, first_d
 
 @transaction.atomic
 def create_sale(*, user, apartment: Apartment, client, contract_number, contract_date, price, discount,
-                payment_type, down_payment, months, first_due_date, notes="", record_down_payment=True,
+                payment_type, down_payment, months, first_due_date=None, notes="", record_down_payment=True,
                 down_payment_method=Payment.Method.CASH, schedule=None, extra_apartments=(),
-                price_per_m2=None) -> Sale:
+                price_per_m2=None, payment_day=None) -> Sale:
     """Оформляет продажу: договор (одна или несколько квартир), график, первый взнос, статусы квартир."""
     ids = [apartment.pk, *(a.pk for a in extra_apartments)]
     if len(set(ids)) != len(ids):
@@ -180,6 +192,7 @@ def create_sale(*, user, apartment: Apartment, client, contract_number, contract
         contract_date=contract_date, price=price, discount=discount, payment_type=payment_type,
         down_payment=down_payment, months=months, price_per_m2=price_per_m2,
         first_due_date=first_due_date if payment_type == Sale.PaymentType.INSTALLMENT else None, notes=notes,
+        payment_day=payment_day if payment_type == Sale.PaymentType.INSTALLMENT else None,
     )
     if payment_type == Sale.PaymentType.INSTALLMENT:
         if schedule:
@@ -187,7 +200,7 @@ def create_sale(*, user, apartment: Apartment, client, contract_number, contract
         else:
             Installment.objects.bulk_create(
                 Installment(sale=sale, number=r.number, due_date=r.due_date, amount=r.amount)
-                for r in build_schedule(sale.installment_total, months, first_due_date)
+                for r in build_schedule(sale.installment_total, months, first_due_date, payment_day)
             )
     if record_down_payment and down_payment > 0:
         Payment.objects.create(
@@ -239,7 +252,7 @@ def replace_schedule(sale: Sale, rows: list[dict], user) -> Sale:
 
 @transaction.atomic
 def regenerate_schedule(sale: Sale, user, *, months=None, first_due_date=None, down_payment=None,
-                        discount=None) -> Sale:
+                        discount=None, payment_day=None) -> Sale:
     """Пересоздаёт график по новым условиям (взнос, срок, дата, скидка)."""
     _ensure_editable(sale)
     if sale.payment_type != Sale.PaymentType.INSTALLMENT:
@@ -250,15 +263,38 @@ def regenerate_schedule(sale: Sale, user, *, months=None, first_due_date=None, d
         sale.down_payment = down_payment
     sale.months = months or sale.months
     sale.first_due_date = first_due_date or sale.first_due_date
+    sale.payment_day = payment_day or sale.payment_day
     _validate_terms(sale.price, sale.discount, sale.payment_type, sale.down_payment, sale.months, sale.first_due_date)
     sale.save()
     sale.installments.all().delete()
     Installment.objects.bulk_create(
         Installment(sale=sale, number=r.number, due_date=r.due_date, amount=r.amount)
-        for r in build_schedule(sale.installment_total, sale.months, sale.first_due_date)
+        for r in build_schedule(sale.installment_total, sale.months, sale.first_due_date, sale.payment_day)
     )
     reallocate(sale)
     log(user, "regenerate_schedule", sale, months=sale.months, down_payment=sale.down_payment)
+    return sale
+
+
+@transaction.atomic
+def change_payment_day(sale: Sale, day: int, user) -> Sale:
+    """Меняет день оплаты: неоплаченные месяцы переносятся на это число своего же месяца.
+
+    Суммы, платежи и полностью оплаченные месяцы не меняются.
+    """
+    _ensure_editable(sale)
+    if sale.payment_type != Sale.PaymentType.INSTALLMENT:
+        raise ValidationError({"detail": "У продажи с полной оплатой нет графика."})
+    rows = list(Installment.objects.filter(sale=sale).order_by("number"))
+    unpaid = [r for r in rows if r.paid_amount < r.amount]
+    for row in unpaid:
+        row.due_date = on_day(row.due_date, day)
+    Installment.objects.bulk_update(unpaid, ["due_date"])
+    sale.payment_day = day
+    if rows:
+        sale.first_due_date = rows[0].due_date
+    sale.save(update_fields=["payment_day", "first_due_date", "updated_at"])
+    log(user, "payment_day", sale, day=day)
     return sale
 
 

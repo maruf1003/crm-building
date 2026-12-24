@@ -71,6 +71,7 @@ def _sale_card(sale: Sale, today) -> dict:
         "down_payment": sale.down_payment,
         "down_paid": min(sale.down_paid, sale.down_payment) if sale.down_payment else sale.down_paid,
         "months": sale.months,
+        "payment_day": sale.payment_day,
         "monthly_amount": sale.monthly_amount,
         "paid": paid,
         "remaining": remaining,

@@ -7,8 +7,8 @@ from accounts.serializers import UserShortSerializer
 
 from . import services
 from .media import signed_url
-from .validators import validate_document, validate_image, validate_model3d
-from .models import Apartment, AuditLog, Block, Client, Document, Installment, Payment, Project, Sale
+from .validators import validate_document, validate_image, validate_model3d, validate_tour
+from .models import Apartment, ApartmentTour, AuditLog, Block, Client, Document, Installment, Payment, Project, Sale
 
 
 class SignedFileField(serializers.FileField):
@@ -78,12 +78,38 @@ class BlockSerializer(serializers.ModelSerializer):
         )
 
 
+class TourShortSerializer(serializers.ModelSerializer):
+    file = SignedFileField(read_only=True)
+
+    class Meta:
+        model = ApartmentTour
+        fields = ("id", "name", "file")
+
+
+class ApartmentTourSerializer(serializers.ModelSerializer):
+    file = SignedFileField(validators=[validate_tour])
+    apartments_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = ApartmentTour
+        fields = ("id", "name", "file", "size", "apartments_count", "created_at")
+        read_only_fields = ("size",)
+
+
+class SetTourSerializer(serializers.Serializer):
+    apartments = serializers.PrimaryKeyRelatedField(queryset=Apartment.objects.all(), many=True, allow_empty=False)
+    tour = serializers.PrimaryKeyRelatedField(
+        queryset=ApartmentTour.objects.all(), allow_null=True, help_text="null — открепить тур",
+    )
+
+
 class ApartmentSerializer(ModelCleanMixin, serializers.ModelSerializer):
     block_name = serializers.CharField(source="block.name", read_only=True)
     project = serializers.IntegerField(source="block.project_id", read_only=True)
     project_name = serializers.CharField(source="block.project.name", read_only=True)
     layout = SignedImageField(required=False, allow_null=True, validators=[validate_image])
     price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    tour = TourShortSerializer(read_only=True)
     active_sale = serializers.SerializerMethodField()
 
     class Meta:
@@ -91,7 +117,7 @@ class ApartmentSerializer(ModelCleanMixin, serializers.ModelSerializer):
         fields = (
             "id", "block", "block_name", "project", "project_name", "number", "entrance", "floor", "rooms",
             "area", "price_per_m2", "price", "finish", "status", "reserved_until", "reserved_for",
-            "has_balcony", "layout", "notes", "active_sale", "created_at",
+            "has_balcony", "layout", "tour", "notes", "active_sale", "created_at",
         )
         read_only_fields = ("status",)
 
@@ -318,7 +344,8 @@ class SaleListSerializer(serializers.ModelSerializer):
         model = Sale
         fields = (
             "id", "contract_number", "contract_date", "apartment", "extra_apartments", "total_area", "client",
-            "seller", "price_per_m2", "price", "discount", "monthly_amount", "payment_type", "down_payment", "months", "first_due_date", "status", "total_amount", "paid_total",
+            "seller", "price_per_m2", "price", "discount", "monthly_amount", "payment_type", "down_payment", "months", "first_due_date",
+            "payment_day", "status", "total_amount", "paid_total",
             "debt_total", "overdue_total", "oldest_overdue", "next_due_date",
         )
 
@@ -359,6 +386,10 @@ class SaleCreateSerializer(serializers.Serializer):
     down_payment = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"), default=Decimal("0"))
     months = serializers.IntegerField(min_value=0, max_value=240, default=0)
     first_due_date = serializers.DateField(required=False, allow_null=True)
+    payment_day = serializers.IntegerField(
+        min_value=1, max_value=31, required=False, allow_null=True,
+        help_text="День оплаты каждого месяца (обязателен для рассрочки)",
+    )
     down_payment_method = serializers.ChoiceField(choices=Payment.Method.choices, default=Payment.Method.CASH)
     record_down_payment = serializers.BooleanField(default=True)
     schedule = ScheduleRowSerializer(many=True, required=False, help_text="Свой график вместо автоматического")
@@ -372,6 +403,8 @@ class SaleCreateSerializer(serializers.Serializer):
     def validate(self, attrs):
         if not attrs.get("client") and not attrs.get("new_client"):
             raise serializers.ValidationError({"client": "Выберите клиента или заполните нового."})
+        if attrs["payment_type"] == Sale.PaymentType.INSTALLMENT and not attrs.get("payment_day"):
+            raise serializers.ValidationError({"payment_day": "Укажите день оплаты каждого месяца."})
         return attrs
 
     @transaction.atomic
@@ -404,13 +437,19 @@ class SchedulePreviewSerializer(serializers.Serializer):
     down_payment = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"))
     months = serializers.IntegerField(min_value=1, max_value=240)
     first_due_date = serializers.DateField()
+    payment_day = serializers.IntegerField(min_value=1, max_value=31, required=False, allow_null=True)
 
 
 class RegenerateScheduleSerializer(serializers.Serializer):
     months = serializers.IntegerField(min_value=1, max_value=240, required=False)
     first_due_date = serializers.DateField(required=False)
+    payment_day = serializers.IntegerField(min_value=1, max_value=31, required=False, allow_null=True)
     down_payment = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"), required=False)
     discount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"), required=False)
+
+
+class PaymentDaySerializer(serializers.Serializer):
+    payment_day = serializers.IntegerField(min_value=1, max_value=31)
 
 
 class SaleUpdateSerializer(serializers.ModelSerializer):

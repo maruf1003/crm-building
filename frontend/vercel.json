@@ -2,10 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://BACKEND_HOST/api/:path*" },
-    { "source": "/admin", "destination": "https://BACKEND_HOST/admin/" },
-    { "source": "/admin/:path*", "destination": "https://BACKEND_HOST/admin/:path*" },
-    { "source": "/static/:path*", "destination": "https://BACKEND_HOST/static/:path*" },
+    { "source": "/api/(.*)", "destination": "https://sultan-saray-crm-api.vercel.app/api/$1" },
+    { "source": "/admin", "destination": "https://sultan-saray-crm-api.vercel.app/admin/" },
+    { "source": "/admin/(.*)", "destination": "https://sultan-saray-crm-api.vercel.app/admin/$1" },
+    { "source": "/static/(.*)", "destination": "https://sultan-saray-crm-api.vercel.app/static/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
