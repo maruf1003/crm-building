@@ -132,7 +132,7 @@ git checkout <коммит>  &&  bash deploy.sh     # старый код на �
 
 Когда исправление будет в `main`, вернитесь на ветку: `git checkout main && git pull`, затем запустите Deploy.
 
-## Бэкап в Telegram (раз в неделю)
+## Бэкап в Telegram (два раза в неделю)
 
 `backup.sh` делает дамп базы, шифрует его паролем и присылает файлом в Telegram.
 Копии также хранятся на сервере в `/opt/backups` (60 дней). Если бэкап не удался, бот пришлёт сообщение об ошибке.
@@ -157,9 +157,10 @@ git checkout <коммит>  &&  bash deploy.sh     # старый код на �
    chmod 600 .env.backup
    bash backup.sh            # проверка: файл должен прийти в Telegram
    ```
-5. Расписание: `crontab -e` и строка (воскресенье, 03:00 по времени сервера, узнать — `date`):
+5. Расписание: `crontab -e` и две строки (воскресенье 00:00 и среда 23:59 по времени сервера, узнать — `date`):
    ```
-   0 3 * * 0 /usr/bin/bash /opt/crm-building/backup.sh >> /var/log/crm-backup.log 2>&1
+   0 0 * * 0 /usr/bin/bash /opt/crm-building/backup.sh >> /var/log/crm-backup.log 2>&1
+   59 23 * * 3 /usr/bin/bash /opt/crm-building/backup.sh >> /var/log/crm-backup.log 2>&1
    ```
 
 Без `BACKUP_PASSWORD` бэкап уйдёт незашифрованным: в нём данные клиентов, лучше так не делать.

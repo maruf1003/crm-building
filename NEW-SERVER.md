@@ -105,6 +105,7 @@ JWT_COOKIE_SECURE=1
 LOGIN_RATE=10/min
 MAX_DOCUMENT_SIZE_MB=25
 MAX_MODEL3D_SIZE_MB=150
+MAX_TOUR_SIZE_MB=90
 MAX_IMAGE_SIZE_MB=10
 VAPID_SUBJECT=mailto:<ваша почта>
 CRON_SECRET=$(openssl rand -hex 32)
@@ -247,10 +248,11 @@ bash /opt/crm-building/backup.sh        # файл должен прийти в 
 crontab -e
 ```
 
-Вставьте две строки: бэкап каждый день в 03:00 и напоминания клиентам в 09:00:
+Вставьте три строки: бэкап в воскресенье в 00:00 и в среду в 23:59, напоминания клиентам каждый день в 09:00:
 
 ```
-0 3 * * * /usr/bin/bash /opt/crm-building/backup.sh >> /var/log/crm-backup.log 2>&1
+0 0 * * 0 /usr/bin/bash /opt/crm-building/backup.sh >> /var/log/crm-backup.log 2>&1
+59 23 * * 3 /usr/bin/bash /opt/crm-building/backup.sh >> /var/log/crm-backup.log 2>&1
 0 9 * * * cd /opt/crm-building && /usr/bin/docker compose --env-file backend/.env exec -T backend python manage.py send_payment_reminders >> /var/log/crm-reminders.log 2>&1
 ```
 
