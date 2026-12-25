@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react'
-import { Eye, EyeOff, X, Search } from 'lucide-react'
+import { BellRing, Eye, EyeOff, X, Search } from 'lucide-react'
 import { useI18n } from '../i18n'
 import DotOrb from './DotOrb'
-import type { AptStatus, InstStatus, SaleStatus } from '../api/types'
+import type { AptStatus, InstStatus, Reminder, SaleStatus } from '../api/types'
 
 export function Spinner() {
   const { t } = useI18n()
@@ -128,6 +128,22 @@ export function InstBadge({ status }: { status: InstStatus }) {
   const { tr } = useI18n()
   const cls = status === 'overdue' ? 'coral' : status === 'paid' ? 'solid' : status === 'partial' ? 'navy' : 'outline'
   return <span className={`badge ${cls}`}>{tr('is', status)}</span>
+}
+
+/** Отметка продавцу: клиенту уже напомнили об этом платеже. Тёмная — ушло на телефон или в Telegram, светлая — видно только в кабинете. */
+export function ReminderMark({ inst }: { inst: { status: InstStatus; reminder?: Reminder | null } }) {
+  const { t } = useI18n()
+  const r = inst.reminder
+  if (!r || inst.status === 'paid') return null
+  const sent = r.push || r.telegram
+  const when = new Date(r.sent_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const via = [r.telegram && 'Telegram', r.push && t.remPhone].filter(Boolean).join(', ')
+  const text = `${sent ? `${t.remSent}: ${via}` : t.remCabinetOnly} · ${when}${r.read ? ` · ${t.remRead}` : ''}`
+  return (
+    <span className={`reminder-mark${sent ? ' sent' : ''}`} title={text} role="img" aria-label={text}>
+      <BellRing size={13} /> {when.slice(0, 5)}
+    </span>
+  )
 }
 
 export function SaleBadge({ status, overdue }: { status: SaleStatus; overdue?: number }) {

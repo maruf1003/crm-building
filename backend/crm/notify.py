@@ -1,4 +1,4 @@
-"""Напоминания клиентам о платежах: уведомление в кабинете + Web Push на телефон/компьютер.
+"""Напоминания клиентам о платежах: уведомление в кабинете + Web Push + Telegram (crm/telegram.py).
 
 Web Push (стандарт VAPID) работает без сторонних аккаунтов: Chrome/Android, Edge, Firefox,
 Safari на Mac и iPhone (iOS 16.4+, если сайт установлен на экран «Домой»).
@@ -18,6 +18,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 
+from . import telegram
 from .models import Installment, Notification, PushSubscription, Sale
 
 log = logging.getLogger(__name__)
@@ -122,7 +123,7 @@ def send_push(user, payload_for_lang) -> int:
 
 
 def notify(user, kind: str, key: str, data: dict, installment=None, push: bool = True) -> Notification | None:
-    """Создать уведомление (не чаще одного раза на ключ) и отправить push."""
+    """Создать уведомление (не чаще одного раза на ключ) и отправить push и в Telegram."""
     title, body = render(kind, data, "ru")
     try:
         with transaction.atomic():
@@ -135,11 +136,14 @@ def notify(user, kind: str, key: str, data: dict, installment=None, push: bool =
 
         def payload(lang):
             t, b = render(kind, data, lang)
-            return {"title": t, "body": b, "tag": key, "url": f"/my?sale={data.get('sale', '')}", "id": note.pk}
+            return {"title": t, "body": b, "tag": key, "url": "/my?chat=1", "id": note.pk}
 
         delivered = send_push(user, payload)
         if delivered:
             Notification.objects.filter(pk=note.pk).update(pushed=delivered)
+        path = f"/my?sale={data['sale']}" if data.get("sale") else "/my"
+        if telegram.send_reminder(user, lambda lang: render(kind, data, lang), path):
+            Notification.objects.filter(pk=note.pk).update(telegram=True)
     return note
 
 
@@ -148,7 +152,7 @@ def send_payment_reminders(today: date | None = None, push: bool = True) -> dict
     today = today or timezone.localdate()
     from accounts.models import User
 
-    stats = {"checked": 0, "created": 0, "pushed": 0}
+    stats = {"checked": 0, "created": 0, "pushed": 0, "telegram": 0}
     rows = (
         Installment.objects.filter(
             paid_amount__lt=F("amount"),
@@ -167,6 +171,7 @@ def send_payment_reminders(today: date | None = None, push: bool = True) -> dict
         note = notify(inst.sale.client.portal_user, plan.kind, plan.key, plan.data, installment=inst, push=push)
         if note:
             stats["created"] += 1
-            note.refresh_from_db(fields=["pushed"])
+            note.refresh_from_db(fields=["pushed", "telegram"])
             stats["pushed"] += note.pushed
+            stats["telegram"] += note.telegram
     return stats

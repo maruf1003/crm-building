@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Mail, Pencil, Phone, Plus, Send } from 'lucide-react'
+import { ArrowLeft, Mail, Pencil, Phone, Plus } from 'lucide-react'
 import type { Client, SaleList } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
@@ -23,7 +23,6 @@ export default function ClientDetail() {
   const live = (sales.data ?? []).filter((s) => s.status === 'active')
   const monthlyTotal = live.reduce((sum, s) => sum + Number(s.monthly_amount || 0), 0)
   const aptCount = live.reduce((n, s) => n + 1 + (s.extra_apartments?.length ?? 0), 0)
-  const tg = c.telegram.startsWith('@') ? `https://t.me/${c.telegram.slice(1)}` : c.telegram ? `https://t.me/${c.telegram.replace(/\D/g, '')}` : ''
   return (
     <div className="stack">
       <div className="page-head">
@@ -43,7 +42,6 @@ export default function ClientDetail() {
           <dl className="kv">
             <dt>{t.phone}</dt><dd><a href={`tel:${c.phone.replace(/\s/g, '')}`}><Phone size={14} /> {c.phone}</a>{c.phone2 && <div>{c.phone2}</div>}</dd>
             {c.email && (<><dt>{t.email}</dt><dd><a href={`mailto:${c.email}`}><Mail size={14} /> {c.email}</a></dd></>)}
-            {c.telegram && (<><dt>Telegram</dt><dd><a href={tg} target="_blank" rel="noreferrer"><Send size={14} /> {c.telegram}</a></dd></>)}
             {c.passport && (<><dt>{t.passport}</dt><dd>{c.passport}</dd></>)}
             {c.address && (<><dt>{t.clientAddress}</dt><dd>{c.address}</dd></>)}
             {c.notes && (<><dt>{t.notes}</dt><dd>{c.notes}</dd></>)}

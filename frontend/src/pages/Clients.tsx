@@ -10,9 +10,9 @@ import { useAll, useFilters, useList } from '../lib/hooks'
 import { money } from '../lib/format'
 import { Empty, Field, Modal, Pager, SearchInput, Spinner, useToast } from '../components/ui'
 
-export type ClientDraft = Pick<Client, 'full_name' | 'phone' | 'phone2' | 'email' | 'telegram' | 'passport' | 'address' | 'notes'>
+export type ClientDraft = Pick<Client, 'full_name' | 'phone' | 'phone2' | 'email' | 'passport' | 'address' | 'notes'>
 
-export const emptyClient: ClientDraft = { full_name: '', phone: '+998 ', phone2: '', email: '', telegram: '', passport: '', address: '', notes: '' }
+export const emptyClient: ClientDraft = { full_name: '', phone: '+998 ', phone2: '', email: '', passport: '', address: '', notes: '' }
 
 export function ClientFields({ v, onChange }: { v: ClientDraft; onChange: (v: ClientDraft) => void }) {
   const { t } = useI18n()
@@ -23,7 +23,6 @@ export function ClientFields({ v, onChange }: { v: ClientDraft; onChange: (v: Cl
       <Field label={`${t.phone} *`}><input type="tel" {...f('phone')} /></Field>
       <Field label={t.phone2}><input type="tel" {...f('phone2')} /></Field>
       <Field label={t.email}><input type="email" {...f('email')} /></Field>
-      <Field label={t.telegram}><input placeholder="@username" {...f('telegram')} /></Field>
       <Field label={t.passport}><input {...f('passport')} /></Field>
       <Field label={t.clientAddress}><input {...f('address')} /></Field>
       <Field label={t.notes} full><textarea {...f('notes')} /></Field>
@@ -74,7 +73,7 @@ export default function Clients() {
       </div>
       <div className="card">
         <div className="filters">
-          <Field label={t.search}><SearchInput value={f.search} onChange={(v) => set({ search: v })} placeholder={`${t.fullName}, ${t.phone}, Telegram`} /></Field>
+          <Field label={t.search}><SearchInput value={f.search} onChange={(v) => set({ search: v })} placeholder={`${t.fullName}, ${t.phone}, ${t.email}`} /></Field>
           <Field label={t.project}>
             <select value={f.project} onChange={(e) => set({ project: e.target.value })}>
               <option value="">{t.all}</option>
@@ -109,7 +108,7 @@ export default function Clients() {
                   <tr>
                     <th style={{ cursor: 'pointer' }} onClick={() => set({ ordering: f.ordering === 'full_name' ? '-full_name' : 'full_name' })}>{t.fullName}</th>
                     <th>{t.phone}</th>
-                    <th className="hide-sm">Telegram / {t.email}</th>
+                    <th className="hide-sm">{t.email}</th>
                     <th className="num">{t.salesCount}</th>
                     <th className="num" style={{ cursor: 'pointer' }} onClick={() => sortBy('paid_total')}>{t.paid}</th>
                     <th className="num" style={{ cursor: 'pointer' }} onClick={() => sortBy('debt_total')}>{t.debt}</th>
@@ -121,7 +120,7 @@ export default function Clients() {
                     <tr key={c.id} className={`click${c.overdue_total > 0 ? ' overdue' : ''}`} onClick={() => nav(`/clients/${c.id}`)}>
                       <td className="strong">{c.full_name}</td>
                       <td className="nowrap">{c.phone}</td>
-                      <td className="hide-sm small">{c.telegram}<div className="muted">{c.email}</div></td>
+                      <td className="hide-sm small">{c.email}</td>
                       <td className="num">{c.sales_count}</td>
                       <td className="num">{money(c.paid_total)}</td>
                       <td className="num">{money(c.debt_total)}</td>

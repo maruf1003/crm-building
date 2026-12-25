@@ -8,7 +8,7 @@ import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
 import { useOne } from '../lib/hooks'
 import { aptsShort, date, fileSize, money, today } from '../lib/format'
-import { Empty, Field, InstBadge, Modal, Progress, SaleBadge, Spinner, useToast } from '../components/ui'
+import { Empty, Field, InstBadge, ReminderMark, Modal, Progress, SaleBadge, Spinner, useToast } from '../components/ui'
 import ScheduleEditor from '../components/ScheduleEditor'
 import PaymentDaySelect from '../components/PaymentDaySelect'
 import { onDay } from '../lib/schedule'
@@ -370,6 +370,7 @@ export default function SaleDetail() {
               </div>
             )}
           </div>
+          {s.installments.some((i) => i.reminder && i.status !== 'paid') && <div className="small muted" style={{ marginBottom: 8 }}>{t.remLegend}</div>}
           {!s.installments.length ? <Empty>{t.pt_full}</Empty> : (
             <div className="table-wrap" style={{ maxHeight: 520, overflowY: 'auto' }}>
               <table>
@@ -382,7 +383,7 @@ export default function SaleDetail() {
                       <td className="num">{money(i.amount)}</td>
                       <td className="num">{money(i.paid_amount)}</td>
                       <td className={`num${i.status === 'overdue' ? ' accent strong' : ''}`}>{money(i.remaining)}</td>
-                      <td><InstBadge status={i.status} /></td>
+                      <td><InstBadge status={i.status} /> <ReminderMark inst={i} /></td>
                       <td className="hide-sm">{date(i.paid_date)}</td>
                     </tr>
                   ))}

@@ -28,6 +28,8 @@ urlpatterns = [
     path("my/notifications/", portal.MyNotificationsView.as_view(), name="my-notifications"),
     path("push/key/", portal.PushKeyView.as_view(), name="push-key"),
     path("push/subscribe/", portal.PushSubscribeView.as_view(), name="push-subscribe"),
+    path("my/telegram/", portal.MyTelegramView.as_view(), name="my-telegram"),
+    path("telegram/webhook/", portal.TelegramWebhookView.as_view(), name="telegram-webhook"),
     path("cron/reminders/", portal.ReminderCronView.as_view(), name="cron-reminders"),
     path("clients/<int:pk>/portal-access/", portal.ClientPortalAccessView.as_view(), name="client-portal-access"),
     *router.urls,

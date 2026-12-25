@@ -207,7 +207,6 @@ class Client(TimeStamped):
     phone = models.CharField("Телефон", max_length=32, db_index=True)
     phone2 = models.CharField("Доп. телефон", max_length=32, blank=True)
     email = models.EmailField("Email", blank=True)
-    telegram = models.CharField("Telegram", max_length=64, blank=True, help_text="@username или номер")
     passport = models.CharField("Паспорт (серия, номер)", max_length=32, blank=True)
     address = models.CharField("Адрес проживания", max_length=300, blank=True)
     notes = models.TextField("Заметки", blank=True)
@@ -480,6 +479,7 @@ class Notification(models.Model):
     data = models.JSONField("Данные", default=dict, blank=True)
     read_at = models.DateTimeField("Прочитано", null=True, blank=True)
     pushed = models.PositiveSmallIntegerField("Доставлено push на устройств", default=0)
+    telegram = models.BooleanField("Отправлено в Telegram", default=False)
 
     class Meta:
         verbose_name = "Уведомление клиенту"
@@ -511,3 +511,22 @@ class PushSubscription(models.Model):
 
     def __str__(self):
         return f"{self.user} · {self.user_agent[:40]}"
+
+
+class TelegramLink(models.Model):
+    """Telegram-чат клиента, куда бот присылает напоминания."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, verbose_name="Пользователь", on_delete=models.CASCADE, related_name="telegram_link",
+    )
+    chat_id = models.BigIntegerField("Чат", db_index=True)
+    lang = models.CharField("Язык", max_length=2, default="ru", choices=[("ru", "Русский"), ("uz", "O'zbek")])
+    created_at = models.DateTimeField("Подключён", auto_now_add=True)
+    last_ok_at = models.DateTimeField("Последняя доставка", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Telegram клиента"
+        verbose_name_plural = "Telegram клиентов"
+
+    def __str__(self):
+        return str(self.user)

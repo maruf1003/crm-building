@@ -225,7 +225,7 @@ def client_queryset():
 
 
 @extend_schema_view(
-    list=extend_schema(tags=["clients"], summary="Клиенты (поиск по ФИО/телефону/почте/Telegram)"),
+    list=extend_schema(tags=["clients"], summary="Клиенты (поиск по ФИО/телефону/почте)"),
     retrieve=extend_schema(tags=["clients"]), create=extend_schema(tags=["clients"]),
     update=extend_schema(tags=["clients"]), partial_update=extend_schema(tags=["clients"]),
     destroy=extend_schema(tags=["clients"]),
@@ -233,7 +233,7 @@ def client_queryset():
 class ClientViewSet(AuditMixin, viewsets.ModelViewSet):
     serializer_class = ClientSerializer
     filterset_class = ClientFilter
-    search_fields = ["full_name", "phone", "phone2", "email", "telegram", "passport"]
+    search_fields = ["full_name", "phone", "phone2", "email", "passport"]
     ordering_fields = ["full_name", "created_at", "debt_total", "overdue_total", "paid_total"]
 
     def get_queryset(self):
@@ -267,7 +267,7 @@ class SaleViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
             "extra_apartments__block__project", "installments")
         if self.action == "retrieve":
             qs = qs.prefetch_related(
-                "installments",
+                "installments__notifications",
                 Prefetch("payments", queryset=Payment.objects.select_related(
                     "created_by", "sale__client", "sale__apartment__block__project")),
                 Prefetch("documents", queryset=Document.objects.select_related("uploaded_by", "sale__client")),
@@ -284,7 +284,7 @@ class SaleViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Creat
         return SaleDetailSerializer
 
     def _detail(self, sale):
-        sale = self.get_queryset().prefetch_related("installments", "payments", "documents").get(pk=sale.pk)
+        sale = self.get_queryset().prefetch_related("installments__notifications", "payments", "documents").get(pk=sale.pk)
         return Response(SaleDetailSerializer(sale, context=self.get_serializer_context()).data)
 
     def create(self, request, *args, **kwargs):
@@ -397,7 +397,7 @@ class InstallmentViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         return Installment.objects.select_related("sale__client", "sale__apartment__block__project").prefetch_related(
-            "sale__extra_apartments__block__project").exclude(sale__status=Sale.Status.CANCELLED)
+            "sale__extra_apartments__block__project", "notifications").exclude(sale__status=Sale.Status.CANCELLED)
 
 
 @extend_schema_view(

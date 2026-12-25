@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Bell, CalendarClock, CheckCircle2, LogOut } from 'lucide-react'
 import { api, errorText } from '../api/client'
 import type { MyCabinet as Cabinet, MyNotification, MySale } from '../api/types'
@@ -9,6 +9,9 @@ import { useI18n } from '../i18n'
 import { date, money } from '../lib/format'
 import { InstBadge, Progress, Spinner } from '../components/ui'
 import { InstallButton, PushToggle } from '../components/AppInstall'
+import { MessagesBell, MessagesChat } from '../components/MessagesChat'
+import { setIconBadge } from '../lib/pwa'
+import { TelegramConnect } from '../components/TelegramConnect'
 import { ChangePasswordButton } from '../components/ChangePassword'
 import { LangSwitch, Logo } from '../components/Layout'
 
@@ -119,37 +122,57 @@ function SaleCard({ s, focus }: { s: MySale; focus: boolean }) {
   )
 }
 
-function Notifications({ unread }: { unread: number }) {
-  const { t, lang } = useI18n()
+function useNotifications() {
+  const { lang } = useI18n()
   const qc = useQueryClient()
   const q = useQuery({
     queryKey: ['my-notifications', lang],
     queryFn: () => api.get<MyNotification[]>('/my/notifications/', { params: { lang } }).then((r) => r.data),
+    refetchOnWindowFocus: 'always',
+    refetchInterval: 60_000,
   })
-  const markRead = async () => {
-    await api.post('/my/notifications/')
+  const unread = (q.data ?? []).filter((n) => !n.read).length
+  const loaded = !!q.data
+
+  useEffect(() => {
+    // push пришёл при открытом приложении — сообщение сразу появляется в чате
+    const sw = navigator.serviceWorker
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'push') qc.invalidateQueries({ queryKey: ['my-notifications'] })
+    }
+    sw?.addEventListener('message', onMessage)
+    return () => sw?.removeEventListener('message', onMessage)
+  }, [qc])
+
+  useEffect(() => {
+    if (loaded) setIconBadge(unread)
+  }, [loaded, unread])
+
+  const markRead = useCallback(async (upTo: number) => {
+    await api.post('/my/notifications/', { up_to: upTo }).catch(() => undefined)
     qc.invalidateQueries({ queryKey: ['my-notifications'] })
-    qc.invalidateQueries({ queryKey: ['my'] })
-  }
-  const items = q.data ?? []
+  }, [qc])
+
+  return { items: q.data, unread, markRead }
+}
+
+function Notifications({ items, unread, onOpen }: { items: MyNotification[]; unread: number; onOpen: () => void }) {
+  const { t } = useI18n()
+  const last = items[0]
   return (
     <div className="card stack" id="notifications">
       <div className="card-head" style={{ marginBottom: 0 }}>
         <h2><Bell size={18} /> {t.notifications}{unread > 0 && <span className="badge coral" style={{ marginLeft: 8 }}>{unread}</span>}</h2>
-        {unread > 0 && <button className="btn ghost sm" onClick={markRead}>{t.markRead}</button>}
       </div>
-      <PushToggle />
-      {!items.length ? <div className="muted small">{t.notifNone}</div> : (
-        <div className="notif-list">
-          {items.slice(0, 20).map((n) => (
-            <div key={n.id} className={`notif ${n.kind}${n.read ? '' : ' unread'}`}>
-              <div className="strong">{n.title}</div>
-              <div className="small">{n.body}</div>
-              <div className="small muted">{date(n.created_at)}</div>
-            </div>
-          ))}
-        </div>
+      {!last ? <div className="muted small">{t.notifNone}</div> : (
+        <button className={`notif ${last.kind}${last.read ? '' : ' unread'}`} onClick={onOpen}>
+          <span className="strong">{last.title}</span>
+          <span className="small notif-text">{last.body}</span>
+          <span className="small link">{t.chatOpen}</span>
+        </button>
       )}
+      <PushToggle />
+      <TelegramConnect />
     </div>
   )
 }
@@ -157,8 +180,19 @@ function Notifications({ unread }: { unread: number }) {
 export default function MyCabinet() {
   const { t } = useI18n()
   const { user, logout } = useAuth()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
+  const nav = useNavigate()
+  const location = useLocation()
   const focusSale = Number(params.get('sale')) || null
+  const notes = useNotifications()
+  // чат открыт, пока в адресе ?chat=1: кнопка «Назад» на телефоне закрывает его, а push открывает сразу
+  const chat = params.get('chat') === '1'
+  const openChat = () => setParams({ chat: '1' }, { state: { chat: true } })
+  const opened = !!(location.state as { chat?: boolean } | null)?.chat
+  const closeChat = useCallback(() => {
+    if (opened) nav(-1)
+    else setParams({}, { replace: true })
+  }, [opened, nav, setParams])
   const q = useQuery({ queryKey: ['my'], queryFn: () => api.get<Cabinet>('/my/').then((r) => r.data), refetchOnWindowFocus: true })
   const d = q.data
   const tot = d?.totals
@@ -170,6 +204,7 @@ export default function MyCabinet() {
           <b>Sultan Saray</b>
         </div>
         <div className="row">
+          <MessagesBell unread={notes.unread} onClick={openChat} />
           <LangSwitch />
           <ChangePasswordButton />
           <button className="btn ghost icon" onClick={logout} title={t.logout} aria-label={t.logout}><LogOut size={18} /></button>
@@ -213,7 +248,7 @@ export default function MyCabinet() {
               </div>
             </div>
 
-            <Notifications unread={d.unread} />
+            <Notifications items={notes.items ?? []} unread={notes.unread} onOpen={openChat} />
 
             <h2 style={{ margin: '6px 0 -4px' }}>{t.myPurchases}</h2>
             {!d.sales.length ? <div className="card muted">{t.myNoSales}</div>
@@ -223,6 +258,7 @@ export default function MyCabinet() {
           </>
         )}
       </main>
+      {chat && <MessagesChat items={notes.items} onRead={notes.markRead} onClose={closeChat} onSale={(sale) => setParams({ sale: String(sale) }, { replace: true })} />}
     </div>
   )
 }

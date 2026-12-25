@@ -16,11 +16,11 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--date", type=date.fromisoformat, help="считать «сегодня» этой датой (для проверки)")
-        parser.add_argument("--no-push", action="store_true", help="только уведомления в кабинете, без push")
+        parser.add_argument("--no-push", action="store_true", help="только уведомления в кабинете, без push и Telegram")
 
     def handle(self, *args, **opts):
         stats = send_payment_reminders(today=opts["date"], push=not opts["no_push"])
         self.stdout.write(self.style.SUCCESS(
             f"Проверено строк графика: {stats['checked']}, новых уведомлений: {stats['created']}, "
-            f"доставлено push: {stats['pushed']}"
+            f"доставлено push: {stats['pushed']}, в Telegram: {stats['telegram']}"
         ))

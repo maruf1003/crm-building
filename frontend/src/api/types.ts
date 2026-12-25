@@ -97,7 +97,6 @@ export interface Client {
   phone: string
   phone2: string
   email: string
-  telegram: string
   passport: string
   address: string
   notes: string
@@ -121,6 +120,16 @@ export interface Installment {
   remaining: number
   paid_date: string | null
   status: InstStatus
+  reminder?: Reminder | null
+}
+
+/** Последнее напоминание клиенту о платеже. */
+export interface Reminder {
+  sent_at: string
+  kind: 'upcoming' | 'due_today' | 'overdue' | 'info'
+  push: boolean
+  telegram: boolean
+  read: boolean
 }
 
 export type PayMethod = 'cash' | 'card' | 'transfer'
@@ -186,7 +195,7 @@ export interface SaleList {
   price_per_m2: number | null
   /** Обычный ежемесячный платёж */
   monthly_amount: number
-  client: { id: number; full_name: string; phone: string; email: string; telegram: string }
+  client: { id: number; full_name: string; phone: string; email: string }
   seller: User
   price: number
   discount: number
@@ -328,6 +337,15 @@ export interface MyNotification {
   body: string
   created_at: string
   read: boolean
+  sale: number | null
+}
+
+export interface MyTelegram {
+  enabled: boolean
+  connected: boolean
+  lang: 'ru' | 'uz' | null
+  bot: string | null
+  url: string | null
 }
 
 export interface AuditEntry {

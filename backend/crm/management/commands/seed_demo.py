@@ -82,7 +82,7 @@ class Command(BaseCommand):
             client = Client.objects.create(
                 full_name=f"{random.choice(LAST)} {random.choice(FIRST)}",
                 phone=f"+998 9{random.randint(0, 9)} {random.randint(100, 999)} {random.randint(10, 99)} {random.randint(10, 99)}",
-                telegram=f"@client{i + 1}", email=f"client{i + 1}@example.com", created_by=seller,
+                email=f"client{i + 1}@example.com", created_by=seller,
             )
             contract_date = today - timedelta(days=random.randint(20, 420))
             full = i % 6 == 0

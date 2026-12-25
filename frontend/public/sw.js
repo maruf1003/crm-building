@@ -60,7 +60,13 @@ self.addEventListener('push', (event) => {
     data = { title: 'Sultan Saray', body: event.data ? event.data.text() : '' }
   }
   const title = data.title || 'Sultan Saray'
-  event.waitUntil(
+  // открытое приложение сразу обновит чат, на иконке появится метка
+  const refresh = self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    .then((list) => list.forEach((c) => c.postMessage({ type: 'push' })))
+    .then(() => self.navigator.setAppBadge?.())
+    .catch(() => undefined)
+  event.waitUntil(Promise.all([
+    refresh,
     self.registration.showNotification(title, {
       body: data.body || '',
       tag: data.tag,
@@ -69,7 +75,7 @@ self.addEventListener('push', (event) => {
       data: { url: data.url || '/my' },
       renotify: !!data.tag,
     }),
-  )
+  ]))
 })
 
 self.addEventListener('notificationclick', (event) => {

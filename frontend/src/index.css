@@ -475,13 +475,39 @@ tbody tr.closed td { color: var(--navy-60); }
 .alert-box { display: flex; gap: 12px; align-items: flex-start; background: var(--coral); color: #fff; border-radius: var(--radius); padding: 14px 16px; font-weight: 600; }
 .hint-box { background: var(--navy-04); border-radius: var(--radius-sm); padding: 10px 12px; }
 .secret { margin: 0; white-space: pre-wrap; font: 600 0.95rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.notif-list { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; }
-.notif { border-left: 3px solid var(--navy-15); padding: 6px 10px; border-radius: 4px; background: var(--surface); }
-.notif.unread { background: var(--navy-04); }
+.notif { display: grid; gap: 2px; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; border: 0; border-left: 3px solid var(--navy); padding: 8px 12px; border-radius: 4px; background: var(--navy-04); }
+.notif.unread { background: var(--coral-08); }
 .notif.overdue { border-left-color: var(--coral); }
-.notif.due_today, .notif.upcoming { border-left-color: var(--navy); }
+.notif-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link { font: inherit; font-weight: 600; color: var(--coral); background: none; border: 0; padding: 0; cursor: pointer; }
+
+/* колокольчик и чат с сообщениями в кабинете клиента */
+.portal-top > .row { flex-wrap: nowrap; white-space: nowrap; }
+@media (max-width: 520px) { .portal-top > .row { gap: 4px; } .portal-top > .row:first-child { gap: 8px; } }
+@media (max-width: 400px) { .portal-top > .row:first-child b { display: none; } }
+.notif .link { font-size: 0.87rem; }
+.bell { position: relative; }
+.bell-dot { position: absolute; top: 0; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--coral); color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--navy); }
+.chat { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: var(--light); animation: fade 0.15s; }
+.chat-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--navy); color: var(--light); }
+.chat-head .btn.ghost { color: var(--light); }
+.chat-head .small { opacity: 0.7; }
+.chat-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.chat-list { width: min(760px, 100%); margin: auto auto 0; padding: 14px 14px max(18px, env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+.chat-item { display: grid; gap: 8px; }
+.chat-day { justify-self: center; padding: 3px 12px; border-radius: 999px; background: var(--navy-08); color: var(--navy-80); font-size: 0.8rem; }
+.chat-new { text-align: center; color: var(--coral); font-size: 0.8rem; font-weight: 600; border-bottom: 1px solid var(--coral-15); padding-bottom: 4px; }
+.chat-empty { text-align: center; padding: 60px 0; }
+.bubble { justify-self: start; max-width: min(520px, 88%); padding: 10px 14px 8px; border-radius: 4px 16px 16px 16px; background: var(--surface); box-shadow: var(--shadow); overflow-wrap: anywhere; }
+.bubble.overdue .strong { color: var(--coral); }
+.bubble-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; margin-top: 6px; font-size: 0.85rem; }
+.bubble-foot time { color: var(--navy-60); }
 .install-side { width: 100%; justify-content: center; background: rgb(244 246 248 / 0.1); color: inherit; }
 @media (display-mode: standalone) { .topbar { padding-top: max(12px, env(safe-area-inset-top)); } }
 .portal-top .seg button.on { color: var(--navy); }
 .portal table.compact th, .portal table.compact td { padding-left: 8px; padding-right: 8px; }
 @media (max-width: 520px) { .portal .hide-sm { display: none; } }
+
+/* отметка «клиенту напомнили о платеже» в графике продавца */
+.reminder-mark { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--navy-60); background: var(--navy-08); }
+.reminder-mark.sent { color: var(--light); background: var(--navy); }

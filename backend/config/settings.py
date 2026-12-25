@@ -309,3 +309,8 @@ VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "")
 VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "mailto:admin@example.com")
 # Секрет для /api/cron/reminders/ (Vercel Cron передаёт его в заголовке Authorization: Bearer ...)
 CRON_SECRET = os.getenv("CRON_SECRET", "")
+
+# --- Telegram-бот для клиентов (crm/telegram.py) --------------------------------
+CLIENT_BOT_TOKEN = os.getenv("CLIENT_BOT_TOKEN", "").strip()
+# Адрес сайта для ссылок и приёма сообщений бота; по умолчанию первый из CORS_ALLOWED_ORIGINS
+SITE_URL = (os.getenv("SITE_URL", "") or next(iter(CORS_ALLOWED_ORIGINS), "")).rstrip("/")

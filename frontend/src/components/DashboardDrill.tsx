@@ -4,7 +4,7 @@ import type { Apartment, Client, Installment, Payment, SaleList } from '../api/t
 import { useI18n } from '../i18n'
 import { useList } from '../lib/hooks'
 import { aptsShort, date, money } from '../lib/format'
-import { Empty, InstBadge, SaleBadge, Spinner } from './ui'
+import { Empty, InstBadge, ReminderMark, SaleBadge, Spinner } from './ui'
 
 /** Что показывать под карточками дашборда: адрес API, фильтры и ссылка на полную страницу. */
 export interface Drill {
@@ -91,7 +91,7 @@ export default function DashboardDrill({ drill, onClose }: { drill: Drill; onClo
               <td>{i.apartment_label}</td>
               <td className="num">{money(i.amount)}</td>
               <td className="num strong">{money(i.remaining)}</td>
-              <td><InstBadge status={i.status} /></td>
+              <td><InstBadge status={i.status} /> <ReminderMark inst={i} /></td>
             </tr>
           ))}
         </tbody>

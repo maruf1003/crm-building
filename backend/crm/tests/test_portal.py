@@ -100,6 +100,16 @@ class PortalTests(TestCase):
         self.api.force_authenticate(user)
         items = self.api.get("/api/my/notifications/?lang=uz").json()
         self.assertEqual(items[0]["title"], "To'lovni unutdingiz")
+        self.assertEqual(items[0]["sale"], self.sale.pk)
+        # прочитанным становится только то, что клиент видел: более новое остаётся с точкой
+        oldest = min(n["id"] for n in items)
+        self.api.post("/api/my/notifications/", {"up_to": oldest}, format="json")
+        read = {n["id"]: n["read"] for n in self.api.get("/api/my/notifications/").json()}
+        self.assertTrue(read.pop(oldest))
+        self.assertFalse(any(read.values()))
+        self.assertTrue(read)
+        self.assertEqual(self.api.post("/api/my/notifications/", {"up_to": "x"}, format="json").status_code, 400)
+        self.assertEqual(self.api.post("/api/my/notifications/").json()["marked"], len(read))
 
     @override_settings(VAPID_PUBLIC_KEY="pub", VAPID_PRIVATE_KEY="priv")
     def test_push_sent_and_dead_subscription_removed(self):

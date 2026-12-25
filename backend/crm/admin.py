@@ -71,8 +71,8 @@ class SaleInline(admin.TabularInline):
 
 @admin.register(Client)
 class ClientAdmin(admin.ModelAdmin):
-    list_display = ("full_name", "phone", "email", "telegram", "created_at")
-    search_fields = ("full_name", "phone", "phone2", "email", "telegram", "passport")
+    list_display = ("full_name", "phone", "email", "created_at")
+    search_fields = ("full_name", "phone", "phone2", "email", "passport")
     list_filter = ("created_at",)
     inlines = [SaleInline]
 
@@ -174,12 +174,12 @@ class AuditLogAdmin(admin.ModelAdmin):
 admin.site.site_header = "Sultan Saray CRM"
 
 
-from .models import Notification, PushSubscription  # noqa: E402
+from .models import Notification, PushSubscription, TelegramLink  # noqa: E402
 
 
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
-    list_display = ("created_at", "user", "kind", "title", "pushed", "read_at")
+    list_display = ("created_at", "user", "kind", "title", "pushed", "telegram", "read_at")
     list_filter = ("kind",)
     search_fields = ("title", "body", "user__username", "user__first_name", "user__last_name")
     raw_id_fields = ("user", "installment")
@@ -188,4 +188,10 @@ class NotificationAdmin(admin.ModelAdmin):
 @admin.register(PushSubscription)
 class PushSubscriptionAdmin(admin.ModelAdmin):
     list_display = ("user", "user_agent", "created_at", "last_ok_at")
+    raw_id_fields = ("user",)
+
+
+@admin.register(TelegramLink)
+class TelegramLinkAdmin(admin.ModelAdmin):
+    list_display = ("user", "lang", "created_at", "last_ok_at")
     raw_id_fields = ("user",)

@@ -21,7 +21,8 @@ from rest_framework.views import APIView
 from accounts.models import User
 from accounts.permissions import IsClient, IsSellerOrReadOnly
 
-from .models import ZERO, Client, Installment, Notification, Payment, PushSubscription, Sale
+from . import telegram
+from .models import ZERO, Client, Installment, Notification, Payment, PushSubscription, Sale, TelegramLink
 from .notify import push_configured, render, send_payment_reminders
 from .selectors import annotate_sales
 
@@ -136,12 +137,19 @@ class MyNotificationsView(APIView):
         for n in Notification.objects.filter(user=request.user)[:100]:
             title, body = render(n.kind, n.data, lang) if n.data else (n.title, n.body)
             items.append({"id": n.pk, "kind": n.kind, "title": title, "body": body,
-                          "created_at": n.created_at, "read": n.read_at is not None})
+                          "created_at": n.created_at, "read": n.read_at is not None, "sale": n.data.get("sale") or None})
         return Response(items)
 
-    @extend_schema(tags=["кабинет клиента"], summary="Отметить все как прочитанные", request=None, responses=dict)
+    @extend_schema(tags=["кабинет клиента"], summary="Отметить прочитанными (up_to — id последнего показанного)", request=dict, responses=dict)
     def post(self, request):
-        n = Notification.objects.filter(user=request.user, read_at__isnull=True).update(read_at=timezone.now())
+        notes = Notification.objects.filter(user=request.user, read_at__isnull=True)
+        up_to = request.data.get("up_to") if isinstance(request.data, dict) else None
+        if up_to is not None:  # сообщение, пришедшее уже после показа, остаётся непрочитанным
+            try:
+                notes = notes.filter(pk__lte=int(up_to))
+            except (TypeError, ValueError):
+                raise serializers.ValidationError({"up_to": "Нужен номер сообщения."})
+        n = notes.update(read_at=timezone.now())
         return Response({"marked": n})
 
 
@@ -182,6 +190,54 @@ class PushSubscribeView(APIView):
         endpoint = request.data.get("endpoint") or request.query_params.get("endpoint")
         PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# --- Telegram -------------------------------------------------------------------
+
+class MyTelegramView(APIView):
+    """GET — подключён ли Telegram и ссылка на бота; PATCH — язык сообщений; DELETE — отключить."""
+
+    permission_classes = [IsClient]
+
+    def _lang(self, value):
+        return "uz" if value == "uz" else "ru"
+
+    @extend_schema(tags=["кабинет клиента"], summary="Напоминания в Telegram", responses=dict)
+    def get(self, request):
+        link = TelegramLink.objects.filter(user=request.user).first()
+        name = telegram.bot_username()
+        code = telegram.make_code(request.user, self._lang(request.query_params.get("lang")))
+        return Response({
+            "enabled": bool(name), "connected": link is not None, "lang": link.lang if link else None,
+            "bot": name, "url": f"https://t.me/{name}?start={code}" if name else None,
+        })
+
+    @extend_schema(tags=["кабинет клиента"], summary="Язык сообщений в Telegram", request=dict, responses=dict)
+    def patch(self, request):
+        lang = self._lang(request.data.get("lang"))
+        TelegramLink.objects.filter(user=request.user).update(lang=lang)
+        return Response({"lang": lang})
+
+    @extend_schema(tags=["кабинет клиента"], summary="Отключить Telegram", request=None, responses={204: None})
+    def delete(self, request):
+        TelegramLink.objects.filter(user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TelegramWebhookView(APIView):
+    """Сообщения боту от Telegram. Чужие запросы отсекает секрет, заданный при подключении бота."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = []
+
+    @extend_schema(exclude=True)
+    def post(self, request):
+        given = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not telegram.configured() or not hmac.compare_digest(given.encode(), telegram.webhook_secret().encode()):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        reply = telegram.handle_update(request.data) if isinstance(request.data, dict) else None
+        return Response(reply or {})
 
 
 class ReminderCronView(APIView):
@@ -255,4 +311,5 @@ class ClientPortalAccessView(APIView):
         client = get_object_or_404(Client, pk=pk)
         User.objects.filter(client=client).update(is_active=False)
         PushSubscription.objects.filter(user__client=client).delete()
+        TelegramLink.objects.filter(user__client=client).delete()
         return Response(self._state(client))

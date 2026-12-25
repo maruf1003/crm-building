@@ -225,7 +225,7 @@ class ClientSerializer(serializers.ModelSerializer):
     class Meta:
         model = Client
         fields = (
-            "id", "full_name", "phone", "phone2", "email", "telegram", "passport", "address", "notes",
+            "id", "full_name", "phone", "phone2", "email", "passport", "address", "notes",
             "created_by", "created_at", "sales_count", "total_amount", "paid_total", "debt_total", "overdue_total",
         )
 
@@ -235,22 +235,27 @@ class ClientSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Некорректный номер телефона.")
         return value.strip()
 
-    def validate_telegram(self, value):
-        value = value.strip()
-        if value and not value.startswith("@") and not value.lstrip("+").isdigit():
-            value = "@" + value
-        return value
-
 
 # --- Продажи / график / платежи / документы -----------------------------------
 
 class InstallmentSerializer(serializers.ModelSerializer):
     status = serializers.CharField(read_only=True)
     remaining = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    reminder = serializers.SerializerMethodField()
 
     class Meta:
         model = Installment
-        fields = ("id", "number", "due_date", "amount", "paid_amount", "remaining", "paid_date", "status")
+        fields = ("id", "number", "due_date", "amount", "paid_amount", "remaining", "paid_date", "status", "reminder")
+
+    def get_reminder(self, obj) -> dict | None:
+        """Последнее напоминание клиенту об этом платеже. Напоминания о прежней дате (срок перенесли) не считаем."""
+        due = obj.due_date.strftime("%d.%m.%Y")
+        notes = [n for n in obj.notifications.all() if n.data.get("date") == due]
+        if not notes:
+            return None
+        n = max(notes, key=lambda n: (n.created_at, n.pk))
+        return {"sent_at": n.created_at, "kind": n.kind, "push": n.pushed > 0, "telegram": n.telegram,
+                "read": n.read_at is not None}
 
 
 class InstallmentRowSerializer(InstallmentSerializer):
@@ -338,7 +343,7 @@ class ApartmentShortSerializer(serializers.ModelSerializer):
 class ClientShortSerializer(serializers.ModelSerializer):
     class Meta:
         model = Client
-        fields = ("id", "full_name", "phone", "email", "telegram")
+        fields = ("id", "full_name", "phone", "email")
 
 
 class SaleListSerializer(serializers.ModelSerializer):

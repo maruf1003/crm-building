@@ -268,6 +268,8 @@ chown ubuntu: /home/ubuntu/crm-media.tar.gz && chmod 600 /home/ubuntu/crm-media.
 scp ubuntu@<IP>:crm-media.tar.gz .      # на своём компьютере
 ```
 
+Telegram-бот для клиентов подключается по [DEPLOY.md](DEPLOY.md), раздел «Telegram-бот для клиентов».
+
 ## 10. Автодеплой из GitHub
 
 1. На своём компьютере, **вне папки проекта**, создайте ключ (на вопрос о пароле дважды Enter):

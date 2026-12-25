@@ -145,8 +145,17 @@ export function usePush(lang: string) {
   return { state, enable, disable }
 }
 
+type BadgeNavigator = Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
+
+/** Число непрочитанных на иконке приложения (iPhone и компьютер; на Android точку рисует сама система). */
+export function setIconBadge(count: number) {
+  const n = navigator as BadgeNavigator
+  ;(count > 0 ? n.setAppBadge?.(count) : n.clearAppBadge?.())?.catch(() => undefined)
+}
+
 /** При выходе отписываем устройство, чтобы чужие напоминания не приходили на общий компьютер. */
 export async function dropPushOnLogout() {
+  setIconBadge(0)
   if (!pushSupported()) return
   const reg = await navigator.serviceWorker.getRegistration()
   const sub = await reg?.pushManager.getSubscription()

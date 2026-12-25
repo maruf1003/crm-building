@@ -5,7 +5,7 @@ import type { Installment } from '../api/types'
 import { useI18n } from '../i18n'
 import { useFilters, useList } from '../lib/hooks'
 import { date, money } from '../lib/format'
-import { Empty, Field, InstBadge, Pager, SearchInput, Spinner, useToast } from '../components/ui'
+import { Empty, Field, InstBadge, ReminderMark, Pager, SearchInput, Spinner, useToast } from '../components/ui'
 import { ObjectSellerPeriod } from '../components/SharedFilters'
 
 type Row = Installment & { sale_id: number; contract_number: string; client_name: string; client_phone: string; apartment_label: string }
@@ -66,7 +66,7 @@ export default function Schedule() {
                       <td className="num">{money(r.amount)}</td>
                       <td className="num">{money(r.paid_amount)}</td>
                       <td className={`num${r.status === 'overdue' ? ' accent strong' : ''}`}>{money(r.remaining)}</td>
-                      <td><InstBadge status={r.status} /></td>
+                      <td><InstBadge status={r.status} /> <ReminderMark inst={r} /></td>
                     </tr>
                   ))}
                 </tbody>
