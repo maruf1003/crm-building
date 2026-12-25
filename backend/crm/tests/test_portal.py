@@ -116,6 +116,7 @@ class PortalTests(TestCase):
         with mock.patch("pywebpush.webpush", side_effect=fake) as wp:
             stats = send_payment_reminders(today=date(2026, 4, 7))
         self.assertEqual(wp.call_count, 2)
+        self.assertEqual(wp.call_args.kwargs["headers"]["Urgency"], "high")
         self.assertEqual(stats["pushed"], 1)
         self.assertFalse(PushSubscription.objects.filter(pk=dead.pk).exists())
 

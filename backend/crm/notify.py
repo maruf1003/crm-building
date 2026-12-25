@@ -103,6 +103,7 @@ def send_push(user, payload_for_lang) -> int:
                 vapid_private_key=settings.VAPID_PRIVATE_KEY,
                 vapid_claims={"sub": settings.VAPID_SUBJECT},
                 ttl=24 * 3600,
+                headers={"Urgency": "high"},  # иначе Android придержит push, пока телефон спит и приложение закрыто
                 timeout=10,
             )
         except WebPushException as exc:
