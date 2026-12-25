@@ -40,5 +40,9 @@ fi
 echo "==> Перезапуск"
 dc up -d --remove-orphans
 docker image prune -f >/dev/null
+if [ "${1:-}" = "migrate" ]; then
+  # сайт обновился: из копий перед миграциями оставляем три последние
+  find backups -maxdepth 1 -type f -name 'crm-*.sql.gz' | sort -r | tail -n +4 | xargs -r rm -f --
+fi
 dc ps
 echo "==> Готово"

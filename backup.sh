@@ -7,8 +7,10 @@
 #   TELEGRAM_BOT_TOKEN=123456:ABC...   токен бота от @BotFather
 #   TELEGRAM_CHAT_ID=123456789         куда слать (ваш id или id группы)
 #   BACKUP_PASSWORD=...                пароль шифрования (пусто — без шифрования, не рекомендуется)
-#   BACKUP_DIR=/opt/backups            где хранить копии на сервере
-#   KEEP_DAYS=60                       сколько дней хранить копии на сервере
+#   BACKUP_DIR=/opt/backups            где хранить копию на сервере
+#
+# На сервере остаётся только последняя копия. Прежние удаляются лишь после того, как новая
+# ушла в Telegram: если отправка не удалась, не удаляется ничего.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -16,7 +18,6 @@ set -a; . ./.env.backup; set +a
 : "${TELEGRAM_BOT_TOKEN:?Задайте TELEGRAM_BOT_TOKEN в .env.backup}"
 : "${TELEGRAM_CHAT_ID:?Задайте TELEGRAM_CHAT_ID в .env.backup}"
 BACKUP_DIR=${BACKUP_DIR:-/opt/backups}
-KEEP_DAYS=${KEEP_DAYS:-60}
 TELEGRAM_API=${TELEGRAM_API:-https://api.telegram.org}
 LIMIT=$((49 * 1024 * 1024))   # бот может отправить файл до 50 МБ
 
@@ -44,7 +45,7 @@ if [ "$size" -gt "$LIMIT" ]; then
   tg sendMessage --form-string "text=⚠️ Бэкап CRM ($stamp) весит $human — больше лимита Telegram 50 МБ. Он сохранён на сервере: $file"
 else
   tg sendDocument -F "document=@$file" --form-string "caption=Бэкап CRM $stamp, $human"
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name 'crm-*.dump*' ! -name "$(basename "$file")" -delete
 fi
 
-find "$BACKUP_DIR" -maxdepth 1 -name 'crm-*' -mtime +"$KEEP_DAYS" -delete
 echo "$(date '+%F %T') готово, $human"
