@@ -168,7 +168,7 @@ function Notifications({ items, unread, onOpen }: { items: MyNotification[]; unr
         <button className={`notif ${last.kind}${last.read ? '' : ' unread'}`} onClick={onOpen}>
           <span className="strong">{last.title}</span>
           <span className="small notif-text">{last.body}</span>
-          <span className="small link">{t.chatOpen}</span>
+          <span className="small text-link">{t.chatOpen}</span>
         </button>
       )}
       <PushToggle />

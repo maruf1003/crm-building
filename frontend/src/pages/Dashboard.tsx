@@ -174,7 +174,7 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="grid grid-2">
+          <div className="grid grid-2 dash-2">
             <div className="card">
               <div className="card-head">
                 <h2>{t.topDebtors}</h2>
@@ -236,21 +236,23 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="grid grid-2">
+          <div className="grid grid-2 dash-2">
             <div className="card">
               <div className="card-head"><h2>{t.bySellers}</h2></div>
               {data.by_seller.length === 0 ? <Empty /> : (
-                <table>
-                  <tbody>
-                    {data.by_seller.map((s) => (
-                      <tr key={s.seller}>
-                        <td className="strong">{s.name}</td>
-                        <td className="num">{s.count}</td>
-                        <td className="num">{money(s.amount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="table-wrap">
+                  <table className="keep-table">
+                    <tbody>
+                      {data.by_seller.map((s) => (
+                        <tr key={s.seller}>
+                          <td className="strong">{s.name}</td>
+                          <td className="num">{s.count}</td>
+                          <td className="num">{money(s.amount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
             <div className="card">

@@ -88,7 +88,7 @@ export function MessagesChat({ items, onRead, onSale, onClose }: {
                 <div className="strong">{n.title}</div>
                 <div>{n.body}</div>
                 <div className="bubble-foot">
-                  {n.sale ? <button className="link" onClick={() => onSale(n.sale!)}>{t.chatOpenSale}</button> : <span />}
+                  {n.sale ? <button className="text-link" onClick={() => onSale(n.sale!)}>{t.chatOpenSale}</button> : <span />}
                   <time dateTime={n.created_at}>{time(n.created_at)}</time>
                 </div>
               </div>
