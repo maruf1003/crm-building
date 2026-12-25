@@ -1,6 +1,6 @@
 /* Печатная форма договора — по оригиналу sultansaray.docx:
    A4, поля 20/15/20/30 мм, Calibri 11 pt, заголовки разделов жирные 12 pt по центру,
-   отступ 14 pt перед абзацами, текст по левому краю, подписи — Times New Roman 13,5 pt. */
+   отступ перед абзацами 6 pt (в docx 14 — уменьшен ради экономии бумаги: текст с подписями — 3 листа), текст по левому краю, подписи — Times New Roman 13,5 pt. */
 .ct-screen { min-height: 100vh; background: #e9ecef; padding: 0 0 40px; }
 .ct-toolbar {
   position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -36,12 +36,12 @@
   font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif; font-size: 11pt; line-height: 1.22; text-align: left;
 }
 .ct-paper b { font-weight: 700; }
-.ct-paper p, .ct-paper li { margin: 14pt 0 0; orphans: 3; widows: 3; }
+.ct-paper p, .ct-paper li { margin: 6pt 0 0; orphans: 3; widows: 3; }
 .ct-title { font: 700 12pt/1.22 Calibri, Carlito, 'Segoe UI', Arial, sans-serif; text-align: center; margin: 0; }
 .ct-bar { display: flex; justify-content: space-between; font-weight: 700; font-size: 12pt; margin-top: 14pt; }
 .ct-intro { text-indent: 10mm; }
 .ct-fill { text-decoration: underline; }
-.ct-paper h2 { font: 700 12pt/1.22 Calibri, Carlito, 'Segoe UI', Arial, sans-serif; text-align: center; margin: 14pt 0 4pt; }
+.ct-paper h2 { font: 700 12pt/1.22 Calibri, Carlito, 'Segoe UI', Arial, sans-serif; text-align: center; margin: 10pt 0 4pt; break-after: avoid; page-break-after: avoid; }
 .ct-paper h2 + ol > li:first-child, .ct-paper h2 + .ct-sub, .ct-paper h2 + p { margin-top: 4pt; }
 .ct-sub { margin-left: 2.5mm !important; }
 .ct-paper ol { margin: 0; padding-left: 6mm; }
@@ -50,7 +50,8 @@
 .ct-line { margin: 8pt 0 0 !important; }
 
 .ct-sign {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 0 6mm; margin-top: 24pt; margin-bottom: 18mm;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0 6mm; margin-top: 24pt;
+  padding-bottom: 16mm; /* место под печать: она ниже текста и не должна уйти на другой лист */
   font-family: 'Times New Roman', Times, 'Liberation Serif', serif; font-size: 12pt; line-height: 1.35;
   break-inside: avoid; page-break-inside: avoid;
 }
@@ -65,8 +66,8 @@
 .ct-annex h2 { margin-top: 0; }
 .ct-table { width: 100%; border-collapse: collapse; margin: 10pt 0 0; text-align: left; }
 .ct-table th, .ct-table td {
-  border: 1px solid #000; padding: 2px 6px; vertical-align: top;
-  font: inherit; font-size: 11pt; line-height: 1.25; text-transform: none; letter-spacing: normal; color: #000;
+  border: 1px solid #000; padding: 1px 6px; vertical-align: top;
+  font: inherit; font-size: 10.5pt; line-height: 1.2; text-transform: none; letter-spacing: normal; color: #000;
   white-space: normal; height: auto;
 }
 .ct-table th { font-weight: 700; background: #f2f2f2 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -75,6 +76,12 @@
 .ct-table th:nth-child(2), .ct-table td:nth-child(2) { width: 40%; }
 .ct-table th:nth-child(3), .ct-table td:nth-child(3) { width: 29%; }
 .ct-table .num { text-align: right; }
+/* длинный график — две колонки рядом: до 60 месяцев вместе с подписями на одном листе */
+.ct-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 5mm; align-items: start; }
+.ct-two .ct-table th, .ct-two .ct-table td { white-space: nowrap; font-size: 9.5pt; padding: 1px 4px; }
+/* больше 44 строк — плотнее */
+.ct-paper .ct-two.dense .ct-table th, .ct-paper .ct-two.dense .ct-table td { padding: 0 4px; line-height: 1.15; }
+.ct-annex .ct-sign { margin-top: 14pt; }
 .ct-table thead { display: table-header-group; }
 .ct-table tr { break-inside: avoid; page-break-inside: avoid; }
 

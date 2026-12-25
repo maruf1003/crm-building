@@ -78,16 +78,37 @@ function Signatures({ c }: { c: ContractData }) {
 
 const Ol = ({ children, start }: { children: ReactNode; start?: number }) => <ol start={start}>{children}</ol>
 
+type Row = { label: string; due: string; amount: string }
+
+/** До стольких строк график печатается одной колонкой; длиннее — двумя, чтобы с подписями занять один лист. */
+const ONE_COLUMN_ROWS = 25
+
+function ScheduleTable({ rows, from = 0 }: { rows: Row[]; from?: number }) {
+  return (
+    <table className="ct-table">
+      <thead>
+        <tr><th>№</th><th>Тўлов</th><th>Муддат (ой)</th><th className="num">Сумма, $</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr key={i}><td>{from + i + 1}</td><td>{r.label}</td><td>{r.due}</td><td className="num">{num(r.amount)}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 function Contract({ c, paperRef }: { c: ContractData; paperRef?: Ref<HTMLElement> }) {
   const obj = objectText(c)
   const installment = c.payment_type === 'installment'
   const down = Number(c.down_payment)
-  const rows: { label: string; due: string; amount: string }[] = installment
+  const rows: Row[] = installment
     ? [
         ...(down > 0 ? [{ label: 'Бошланғич тўлов', due: my(c.contract_date), amount: c.down_payment }] : []),
         ...c.installments.map((i) => ({ label: `${i.number}-ой`, due: my(i.due_date), amount: i.amount })),
       ]
     : [{ label: 'Тўлиқ тўлов', due: my(c.contract_date), amount: c.total }]
+  const half = Math.ceil(rows.length / 2)
 
   return (
     <article className="ct-paper" ref={paperRef}>
@@ -183,16 +204,14 @@ function Contract({ c, paperRef }: { c: ContractData; paperRef?: Ref<HTMLElement
             <>Тўлов бир йўла тўлиқ амалга оширилади.</>
           )}
         </p>
-        <table className="ct-table">
-          <thead>
-            <tr><th>№</th><th>Тўлов</th><th>Муддат (ой)</th><th className="num">Сумма, $</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}><td>{i + 1}</td><td>{r.label}</td><td>{r.due}</td><td className="num">{num(r.amount)}</td></tr>
-            ))}
-          </tbody>
-        </table>
+        {rows.length <= ONE_COLUMN_ROWS ? (
+          <ScheduleTable rows={rows} />
+        ) : (
+          <div className={`ct-two${half > 22 ? ' dense' : ''}`}>
+            <ScheduleTable rows={rows.slice(0, half)} />
+            <ScheduleTable rows={rows.slice(half)} from={half} />
+          </div>
+        )}
         <Signatures c={c} />
       </section>
     </article>
