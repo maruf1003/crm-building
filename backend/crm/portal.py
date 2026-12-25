@@ -195,7 +195,7 @@ class PushSubscribeView(APIView):
 # --- Telegram -------------------------------------------------------------------
 
 class MyTelegramView(APIView):
-    """GET — подключён ли Telegram и ссылка на бота; PATCH — язык сообщений; DELETE — отключить."""
+    """GET — подключён ли Telegram (клиент поделился номером) и ссылка на бота; PATCH — язык сообщений."""
 
     permission_classes = [IsClient]
 
@@ -204,7 +204,7 @@ class MyTelegramView(APIView):
 
     @extend_schema(tags=["кабинет клиента"], summary="Напоминания в Telegram", responses=dict)
     def get(self, request):
-        link = TelegramLink.objects.filter(user=request.user).first()
+        link = TelegramLink.objects.filter(user=request.user, confirmed=True).first()
         name = telegram.bot_username()
         code = telegram.make_code(request.user, self._lang(request.query_params.get("lang")))
         return Response({
@@ -217,11 +217,6 @@ class MyTelegramView(APIView):
         lang = self._lang(request.data.get("lang"))
         TelegramLink.objects.filter(user=request.user).update(lang=lang)
         return Response({"lang": lang})
-
-    @extend_schema(tags=["кабинет клиента"], summary="Отключить Telegram", request=None, responses={204: None})
-    def delete(self, request):
-        TelegramLink.objects.filter(user=request.user).delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class TelegramWebhookView(APIView):

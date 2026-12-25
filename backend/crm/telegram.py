@@ -3,8 +3,8 @@
 Клиент в кабинете нажимает «Подключить Telegram» → открывается бот со ссылкой ?start=<код> → Start →
 Telegram вызывает наш webhook, и чат привязывается к кабинету. Код действует час, после подключения другой чат по нему не привязать.
 
-После привязки бот просит поделиться номером (можно пропустить). Номер, которого нет в карточке клиента,
-сохраняется как дополнительный.
+Затем бот просит поделиться номером: это обязательно, до этого Telegram не считается подключённым.
+Номер, которого нет в карточке клиента, сохраняется как дополнительный.
 
 Настройка: CLIENT_BOT_TOKEN в .env (отдельный бот, не тот, что шлёт бэкапы), затем
 `python manage.py telegram_bot`. Без токена всё остальное работает как раньше.
@@ -39,29 +39,27 @@ WEBHOOK_PATH = "/api/telegram/webhook/"
 
 TEXTS = {
     "ru": {
-        "linked": "✅ Готово, {name}!\n\nСюда будут приходить напоминания о платежах: за 3 дня, в день платежа и при просрочке.\n\nПоделитесь, пожалуйста, номером телефона, чтобы мы могли с вами связаться. Это необязательно.\n\nОтключить напоминания: /stop",
-        "already": "Напоминания уже подключены. Отключить: /stop",
+        "ask": "Здравствуйте, {name}!\n\nОстался один шаг: нажмите кнопку «📱 Поделиться номером» внизу. После этого сюда будут приходить напоминания о платежах.",
+        "linked": "✅ Готово, {name}!\n\nСюда будут приходить напоминания о платежах: за 3 дня, в день платежа и при просрочке.",
+        "already": "Напоминания подключены и приходят сюда.",
         "expired": "Ссылка устарела. Откройте личный кабинет и нажмите «Подключить Telegram» ещё раз.",
         "hello": "Здравствуйте! Это бот Sultan Saray, он напоминает о платежах.\n\nЧтобы подключить его, войдите в личный кабинет и нажмите «Подключить Telegram».",
         "stopped": "Напоминания в Telegram отключены. Включить снова можно в личном кабинете.",
         "open": "Открыть кабинет",
         "share": "📱 Поделиться номером",
-        "skip": "Пропустить",
         "thanks": "Спасибо! Номер получили.",
-        "skipped": "Хорошо. Напоминания будут приходить сюда.",
         "not_yours": "Это чужой контакт. Нажмите кнопку «📱 Поделиться номером», чтобы отправить свой.",
     },
     "uz": {
-        "linked": "✅ Tayyor, {name}!\n\nTo'lov eslatmalari shu yerga keladi: 3 kun oldin, to'lov kuni va to'lov kechiksa.\n\nSiz bilan bog'lanishimiz uchun telefon raqamingizni yuboring. Bu ixtiyoriy.\n\nEslatmalarni o'chirish: /stop",
-        "already": "Eslatmalar allaqachon ulangan. O'chirish: /stop",
+        "ask": "Assalomu alaykum, {name}!\n\nBir qadam qoldi: pastdagi «📱 Raqamni yuborish» tugmasini bosing. Shundan so'ng to'lov eslatmalari shu yerga keladi.",
+        "linked": "✅ Tayyor, {name}!\n\nTo'lov eslatmalari shu yerga keladi: 3 kun oldin, to'lov kuni va to'lov kechiksa.",
+        "already": "Eslatmalar ulangan va shu yerga keladi.",
         "expired": "Havola eskirgan. Shaxsiy kabinetni oching va «Telegramni ulash» tugmasini qayta bosing.",
         "hello": "Assalomu alaykum! Bu Sultan Saray boti, u to'lovlarni eslatadi.\n\nUlash uchun shaxsiy kabinetga kiring va «Telegramni ulash» tugmasini bosing.",
         "stopped": "Telegramdagi eslatmalar o'chirildi. Ularni shaxsiy kabinetda qayta yoqish mumkin.",
         "open": "Kabinetni ochish",
         "share": "📱 Raqamni yuborish",
-        "skip": "O'tkazib yuborish",
         "thanks": "Rahmat! Raqamingizni oldik.",
-        "skipped": "Yaxshi. Eslatmalar shu yerga keladi.",
         "not_yours": "Bu boshqa odamning kontakti. O'zingiznikini yuborish uchun «📱 Raqamni yuborish» tugmasini bosing.",
     },
 }
@@ -177,6 +175,17 @@ def save_phone(user: User, phone: str) -> None:
     services.log(user, "update", client, fields=fields, source="telegram")
 
 
+def _name(user: User) -> str:
+    return user.get_full_name() or user.username
+
+
+def _ask_phone(user: User, lang: str) -> tuple[str, dict]:
+    return TEXTS[lang]["ask"].format(name=_name(user)), {
+        "resize_keyboard": True, "is_persistent": True,
+        "keyboard": [[{"text": TEXTS[lang]["share"], "request_contact": True}]],
+    }
+
+
 def handle_update(update: dict) -> dict | None:
     """Обработать событие. Возвращает ответ боту (Telegram выполнит его как вызов метода) или None."""
     member = update.get("my_chat_member")
@@ -192,8 +201,7 @@ def handle_update(update: dict) -> dict | None:
     known = links.select_related("user").order_by("-created_at", "-pk").first()  # последний подключённый кабинет
     app_lang = str((message.get("from") or {}).get("language_code") or "")
     lang = known.lang if known else "uz" if app_lang.startswith("uz") else "ru"
-    text_in = str(message.get("text") or "").strip()
-    command, _, arg = text_in.partition(" ")
+    command, _, arg = str(message.get("text") or "").strip().partition(" ")
     contact = message.get("contact")
     markup = None
 
@@ -203,12 +211,12 @@ def handle_update(update: dict) -> dict | None:
             user, lang = found
             TelegramLink.objects.filter(user=user).delete()
             TelegramLink.objects.create(user=user, chat_id=chat_id, lang=lang)
-            text = TEXTS[lang]["linked"].format(name=user.get_full_name() or user.username)
-            markup = {"resize_keyboard": True, "one_time_keyboard": True, "keyboard": [
-                [{"text": TEXTS[lang]["share"], "request_contact": True}], [{"text": TEXTS[lang]["skip"]}]]}
+            text, markup = _ask_phone(user, lang)
+        elif known and not known.confirmed:
+            text, markup = _ask_phone(known.user, lang)
         else:
             text = TEXTS[lang]["already" if known else "expired"]
-    elif command == "/stop" and known:
+    elif command == "/stop" and known:  # в меню и текстах не показываем, но набравшему вручную не отказываем
         links.delete()
         text = TEXTS[lang]["stopped"]
         markup = {"remove_keyboard": True}
@@ -216,14 +224,17 @@ def handle_update(update: dict) -> dict | None:
         # свой номер Telegram присылает вместе с id владельца; пересланный чужой контакт не принимаем
         sender = (message.get("from") or {}).get("id")
         if sender and contact.get("user_id") == sender:
-            save_phone(known.user, str(contact.get("phone_number") or ""))
-            text = TEXTS[lang]["thanks"]
+            waiting = list(links.filter(confirmed=False).select_related("user"))
+            for link in waiting or [known]:
+                save_phone(link.user, str(contact.get("phone_number") or ""))
+            links.filter(confirmed=False).update(confirmed=True)
+            text = TEXTS[lang]["linked" if waiting else "thanks"].format(name=_name(known.user))
             markup = {"remove_keyboard": True}
         else:
             text = TEXTS[lang]["not_yours"]
-    elif known and text_in in {t["skip"] for t in TEXTS.values()}:
-        text = TEXTS[lang]["skipped"]
-        markup = {"remove_keyboard": True}
+            markup = None if known.confirmed else _ask_phone(known.user, lang)[1]
+    elif known and not known.confirmed:
+        text, markup = _ask_phone(known.user, lang)
     else:
         text = TEXTS[lang]["already" if known else "hello"]
     reply = {"method": "sendMessage", "chat_id": chat_id, "text": text}
@@ -236,7 +247,7 @@ def send_reminder(user: User, message_for_lang, path: str = "/my") -> bool:
     """Отправить напоминание в чат клиента. message_for_lang(lang) → (заголовок, текст)."""
     if not configured():
         return False
-    link = TelegramLink.objects.filter(user=user).first()
+    link = TelegramLink.objects.filter(user=user, confirmed=True).first()
     if link is None:
         return False
     title, body = message_for_lang(link.lang)

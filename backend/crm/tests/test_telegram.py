@@ -1,10 +1,12 @@
 import time
 from datetime import date
 from decimal import Decimal
+from io import StringIO
 from unittest import mock
 
 import requests
 from django.core.cache import cache
+from django.core.management import call_command
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -59,7 +61,7 @@ class TelegramTests(TestCase):
         ).json()
 
     def link(self, chat=555, lang="ru"):
-        return TelegramLink.objects.create(user=self.user, chat_id=chat, lang=lang)
+        return TelegramLink.objects.create(user=self.user, chat_id=chat, lang=lang, confirmed=True)
 
     def test_client_connects_from_cabinet(self):
         self.api.force_authenticate(self.user)
@@ -72,23 +74,56 @@ class TelegramTests(TestCase):
         self.assertRegex(code, r"^[A-Za-z0-9_-]{1,64}$")
         r = self.say(f"/start {code}")
         self.assertEqual(r.json()["chat_id"], 555)
-        self.assertIn("Tayyor", r.json()["text"])
+        self.assertIn("Bir qadam", r.json()["text"])
         link = TelegramLink.objects.get(user=self.user)
         self.assertEqual((link.chat_id, link.lang), (555, "uz"))
         # после подключения по этому коду другой чат не привязать
         self.say(f"/start {code}", chat=777)
         self.assertEqual(TelegramLink.objects.get(user=self.user).chat_id, 555)
-        # отключение из кабинета
-        self.api.delete("/api/my/telegram/")
-        self.assertFalse(TelegramLink.objects.exists())
+        # отключить из кабинета нельзя
+        self.assertEqual(self.api.delete("/api/my/telegram/").status_code, 405)
 
-    def test_bot_asks_for_phone_and_can_be_skipped(self):
-        r = self.say(f"/start {telegram.make_code(self.user, 'ru')}").json()
-        self.assertTrue(r["reply_markup"]["keyboard"][0][0]["request_contact"])
-        skip = r["reply_markup"]["keyboard"][1][0]["text"]
-        self.assertTrue(self.say(skip).json()["reply_markup"]["remove_keyboard"])
-        self.client_obj.refresh_from_db()
-        self.assertEqual(self.client_obj.phone2, "")
+    def test_phone_is_required(self):
+        def asks(r):
+            self.assertTrue(r["reply_markup"]["keyboard"][0][0]["request_contact"])
+            self.assertEqual(len(r["reply_markup"]["keyboard"]), 1)  # кнопки «Пропустить» нет
+
+        def connected():
+            with mock.patch("crm.telegram.requests.post", return_value=answer(result={"username": "b"})):
+                return self.api.get("/api/my/telegram/").json()["connected"]
+
+        self.api.force_authenticate(self.user)
+        asks(self.say(f"/start {telegram.make_code(self.user, 'ru')}").json())
+        asks(self.say("Пропустить").json())
+        asks(self.say("/start").json())
+        asks(self.say("/start old-code").json())
+        asks(self.share("998935554433", owner=99))
+        self.assertFalse(connected())
+        with mock.patch("crm.telegram.requests.post") as post:  # без номера напоминания не идут
+            self.assertEqual(send_payment_reminders(today=date(2026, 2, 7))["telegram"], 0)
+        post.assert_not_called()
+        r = self.share("998901234567")
+        self.assertIn("Готово", r["text"])
+        self.assertTrue(r["reply_markup"]["remove_keyboard"])
+        self.assertTrue(connected())
+        with mock.patch("crm.telegram.requests.post", return_value=answer(result={})):
+            self.assertEqual(send_payment_reminders(today=date(2026, 2, 10))["telegram"], 1)
+
+    def test_setup_command_falls_back_to_ip(self):
+        calls = []
+
+        def call(method, payload=None, timeout=10):
+            calls.append((method, payload or {}))
+            if method == "setWebhook" and "ip_address" not in payload:
+                raise telegram.TelegramError(400, "Bad Request: bad webhook: Failed to resolve host")
+            return {"username": "b", "url": ""}
+
+        out = StringIO()
+        with mock.patch("crm.telegram.call", call), mock.patch("socket.gethostbyname", return_value="1.2.3.4"):
+            call_command("telegram_bot", stdout=out)
+        self.assertIn("1.2.3.4", out.getvalue())
+        self.assertEqual([p.get("ip_address") for m, p in calls if m == "setWebhook"], [None, "1.2.3.4"])
+        self.assertIn("deleteMyCommands", [m for m, _ in calls])
 
     def test_shared_phone_saved_only_if_new(self):
         c = self.client_obj

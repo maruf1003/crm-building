@@ -193,5 +193,5 @@ class PushSubscriptionAdmin(admin.ModelAdmin):
 
 @admin.register(TelegramLink)
 class TelegramLinkAdmin(admin.ModelAdmin):
-    list_display = ("user", "lang", "created_at", "last_ok_at")
+    list_display = ("user", "confirmed", "lang", "created_at", "last_ok_at")
     raw_id_fields = ("user",)

@@ -520,6 +520,7 @@ class TelegramLink(models.Model):
         settings.AUTH_USER_MODEL, verbose_name="Пользователь", on_delete=models.CASCADE, related_name="telegram_link",
     )
     chat_id = models.BigIntegerField("Чат", db_index=True)
+    confirmed = models.BooleanField("Поделился номером", default=False, help_text="До этого напоминания не отправляются")
     lang = models.CharField("Язык", max_length=2, default="ru", choices=[("ru", "Русский"), ("uz", "O'zbek")])
     created_at = models.DateTimeField("Подключён", auto_now_add=True)
     last_ok_at = models.DateTimeField("Последняя доставка", null=True, blank=True)

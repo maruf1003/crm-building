@@ -5,6 +5,9 @@
     python manage.py telegram_bot --off      — выключить приём сообщений
 """
 
+import socket
+from urllib.parse import urlparse
+
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
@@ -39,7 +42,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Ждут доставки: {info.get('pending_update_count', 0)}")
         if info.get("last_error_message"):
             self.stdout.write(self.style.WARNING(f"Последняя ошибка: {info['last_error_message']}"))
-        self.stdout.write(f"Подключено клиентов: {TelegramLink.objects.count()}")
+        self.stdout.write(f"Подключено клиентов: {TelegramLink.objects.filter(confirmed=True).count()}")
 
     def _connect(self, current):
         if not settings.SITE_URL.startswith("https://"):
@@ -48,9 +51,16 @@ class Command(BaseCommand):
         if current.get("url") and current["url"] != url:
             raise CommandError(f"Этот бот уже подключён к другому адресу: {current['url']}. "
                                "Если он больше не нужен, сначала выполните telegram_bot --off.")
-        telegram.call("setWebhook", {"url": url, "secret_token": telegram.webhook_secret(),
-                                     "allowed_updates": ["message", "my_chat_member"]})
-        telegram.call("setMyCommands", {"commands": [{"command": "stop", "description": "Отключить напоминания"}]})
-        telegram.call("setMyCommands", {"language_code": "uz", "commands": [
-            {"command": "stop", "description": "Eslatmalarni o'chirish"}]})
+        hook = {"url": url, "secret_token": telegram.webhook_secret(), "allowed_updates": ["message", "my_chat_member"]}
+        try:
+            telegram.call("setWebhook", hook)
+        except telegram.TelegramError as exc:
+            if "resolve host" not in exc.description:
+                raise
+            # DNS Telegram не находит домен, хотя он работает: передаём IP сами
+            ip = socket.gethostbyname(urlparse(url).hostname)
+            telegram.call("setWebhook", {**hook, "ip_address": ip})
+            self.stdout.write(self.style.WARNING(f"Telegram не нашёл домен через свой DNS, подключено через IP {ip}."))
+        for lang in ("", "uz"):  # меню команд у бота нет
+            telegram.call("deleteMyCommands", {"language_code": lang})
         self.stdout.write(self.style.SUCCESS("Бот подключён."))

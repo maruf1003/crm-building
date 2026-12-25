@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Send } from 'lucide-react'
 import { api } from '../api/client'
 import type { MyTelegram } from '../api/types'
@@ -8,7 +8,6 @@ import { useI18n } from '../i18n'
 /** Напоминания в Telegram: ссылка на бота с одноразовым кодом. Пока бот не настроен на сервере, блока нет. */
 export function TelegramConnect() {
   const { t, lang } = useI18n()
-  const qc = useQueryClient()
   const { data } = useQuery({
     queryKey: ['my-telegram', lang],
     queryFn: () => api.get<MyTelegram>('/my/telegram/', { params: { lang } }).then((r) => r.data),
@@ -22,15 +21,10 @@ export function TelegramConnect() {
   }, [wrongLang, lang])
 
   if (!data?.enabled || !data.url) return null
-  const disconnect = async () => {
-    await api.delete('/my/telegram/').catch(() => undefined)
-    qc.invalidateQueries({ queryKey: ['my-telegram'] })
-  }
   if (data.connected)
     return (
       <div className="row">
         <span className="badge solid"><Send size={13} /> {t.tgConnected}</span>
-        <button className="btn ghost sm" onClick={disconnect}>{t.notifOff}</button>
       </div>
     )
   return (
