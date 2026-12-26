@@ -7,6 +7,10 @@
 | `sultan-saray-crm-api` | `backend` | Django (Python Function), Neon Postgres, Vercel Blob (private) |
 | `sultan-saray-crm` | `frontend` | React (Vite), проксирует `/api`, `/admin`, `/static` на backend |
 
+Это отдельный тестовый стенд `https://test.kulmatoff.uz` (ветка `vercelapp`) со своей базой Neon, с продом
+`crm.kulmatoff.uz` он не связан. Название стенда задают переменные `VITE_BRAND` (frontend) и `BRAND_NAME` (backend);
+без них остаётся «Sultan Saray».
+
 ## Backend
 
 1. `cd backend && vercel link` → новый проект `sultan-saray-crm-api`.

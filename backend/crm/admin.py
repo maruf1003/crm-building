@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import admin
 from django.utils.html import format_html
 
@@ -171,7 +172,7 @@ class AuditLogAdmin(admin.ModelAdmin):
         return False
 
 
-admin.site.site_header = "Sultan Saray CRM"
+admin.site.site_header = f"{settings.BRAND_NAME} CRM"
 
 
 from .models import Notification, PushSubscription, TelegramLink  # noqa: E402

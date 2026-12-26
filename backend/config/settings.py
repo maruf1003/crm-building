@@ -32,6 +32,9 @@ if not SECRET_KEY:
     else:
         raise RuntimeError("DJANGO_SECRET_KEY не задан")
 
+# Название в админке, Swagger и Telegram-боте. Меняется только переменной окружения (стенд на Vercel)
+BRAND_NAME = os.getenv("BRAND_NAME", "").strip() or "Sultan Saray"
+
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 if os.getenv("VERCEL"):
     ALLOWED_HOSTS += [".vercel.app"]
@@ -207,7 +210,7 @@ JWT_COOKIE_SECURE = env_bool("JWT_COOKIE_SECURE", not DEBUG)
 JWT_COOKIE_SAMESITE = os.getenv("JWT_COOKIE_SAMESITE", "Lax")
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Sultan Saray CRM API",
+    "TITLE": f"{BRAND_NAME} CRM API",
     "DESCRIPTION": (
         "API учёта продаж квартир: объекты, блоки, квартиры, клиенты, продажи, "
         "графики рассрочки, платежи, документы, дашборд и отчёты.\n\n"
@@ -258,11 +261,11 @@ LOGGING = {
 
 # --- Jazzmin -------------------------------------------------------------------
 JAZZMIN_SETTINGS = {
-    "site_title": "Sultan Saray CRM",
-    "site_header": "Sultan Saray",
-    "site_brand": "Sultan Saray CRM",
+    "site_title": f"{BRAND_NAME} CRM",
+    "site_header": BRAND_NAME,
+    "site_brand": f"{BRAND_NAME} CRM",
     "welcome_sign": "Панель администратора",
-    "copyright": "Sultan Saray",
+    "copyright": BRAND_NAME,
     "search_model": ["crm.Client", "crm.Sale"],
     "user_avatar": None,
     "topmenu_links": [
